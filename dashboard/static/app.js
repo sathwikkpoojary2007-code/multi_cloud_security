@@ -186,6 +186,7 @@
     fixModal.dataset.rule = button.dataset.rule;
     const impacts = {
       "AWS-S3-001":"Enables all four S3 Block Public Access controls. Public ACL and bucket-policy access can stop working.",
+      "AWS-S3-002":"Enables Amazon S3 default server-side encryption (SSE-S3 AES-256) on the bucket.",
       "AZURE-STORAGE-001":"Disables public network and anonymous blob access, and requires HTTPS with TLS 1.2. Publicly reachable workloads may stop working.",
       "CISCO-FW-001":"Changes broad any-source, any-destination allow rules to deny on this network. Traffic may be interrupted.",
       "CLOUDFLARE-WEB-001":"Adds Cloudflare Managed WAF to active zones that lack it, preserving existing phase rules. Requests may be blocked by managed rules."
@@ -213,15 +214,11 @@
         setTimeout(() => window.location.reload(), 1100);
         return;
       }
-      if (!window.PublicKeyCredential || !navigator.credentials) throw new Error("This browser does not support Windows Hello passkeys. Open the dashboard in a supported browser on this device.");
-      if (!window.isSecureContext) throw new Error("Windows Hello requires a secure browser context. Use localhost or the configured HTTPS dashboard address.");
-      const endpoint = `/remediation/passkey/options/${encodeURIComponent(provider)}/${encodeURIComponent(resource)}`;
-      const request = await postJson(endpoint, {rule:fixModal.dataset.rule});
-      const assertion = await navigator.credentials.get({publicKey:prepareWebAuthnOptions(request.options)});
-      if (!assertion) throw new Error("Windows Hello verification was cancelled.");
+      const password = form.querySelector('[name="admin_password"]')?.value;
       const data = await postJson(`/remediation/apply/${encodeURIComponent(provider)}/${encodeURIComponent(resource)}`, {
         confirm:confirmed,
-        credential:serializeCredential(assertion),
+        password:password,
+        rule:fixModal.dataset.rule,
       });
       closeModal(fixModal);
       notify(data.status === "simulated" ? "Demo fix simulated locally. No cloud service was contacted." : data.status === "verified" ? "Fix applied and verified after a fresh scan." : "Fix was applied, but verification needs review.", data.status !== "verified" && data.status !== "simulated");
@@ -279,13 +276,9 @@
         setTimeout(() => window.location.reload(), 1100);
         return;
       }
-      if (!window.PublicKeyCredential || !navigator.credentials) throw new Error("This browser does not support Windows Hello passkeys.");
-      if (!window.isSecureContext) throw new Error("Windows Hello requires localhost or HTTPS.");
       const path = `${encodeURIComponent(provider)}/${encodeURIComponent(resource)}`;
-      const request = await postJson(`/configuration/passkey/options/${path}`, {changes});
-      const assertion = await navigator.credentials.get({publicKey:prepareWebAuthnOptions(request.options)});
-      if (!assertion) throw new Error("Windows Hello approval was cancelled.");
-      const result = await postJson(`/configuration/apply/${path}`, {confirm:true, changes, credential:serializeCredential(assertion)});
+      const password = form.querySelector('[name="admin_password"]')?.value;
+      const result = await postJson(`/configuration/apply/${path}`, {confirm:true, changes, password:password});
       closeModal(manualModal);
       pendingManual = null;
       notify(result.status === "verified" ? "Configuration saved and verified after a fresh scan." : "Configuration saved. Review the new scan results.", result.status !== "verified");
@@ -293,6 +286,78 @@
     } catch (error) {
       notify(error.message, true);
     } finally { submit.disabled = false; }
+  });
+
+  const addModal = document.getElementById("add-resource-modal");
+  document.querySelectorAll("[data-open-add-resource]").forEach(btn => btn.addEventListener("click", () => {
+    if (addModal) openModal(addModal);
+  }));
+
+  const addProviderSelect = document.getElementById("add-resource-provider");
+  if (addProviderSelect) {
+    addProviderSelect.addEventListener("change", () => {
+      const p = addProviderSelect.value;
+      const resLabel = document.getElementById("add-resource-id-label");
+      const resInput = document.getElementById("add-resource-id");
+      const regionRow = document.getElementById("add-resource-region-row");
+      const rgRow = document.getElementById("add-resource-rg-row");
+
+      if (p === "aws") {
+        if (resLabel) resLabel.textContent = "S3 Bucket Name *";
+        if (resInput) resInput.placeholder = "e.g. my-company-secure-bucket";
+        if (regionRow) regionRow.style.display = "block";
+        if (rgRow) rgRow.style.display = "none";
+      } else if (p === "azure") {
+        if (resLabel) resLabel.textContent = "Storage Account Name *";
+        if (resInput) resInput.placeholder = "e.g. mycompanyazurestorage";
+        if (regionRow) regionRow.style.display = "none";
+        if (rgRow) rgRow.style.display = "block";
+      } else if (p === "cisco") {
+        if (resLabel) resLabel.textContent = "Meraki Network ID *";
+        if (resInput) resInput.placeholder = "e.g. L_709879891264275114";
+        if (regionRow) regionRow.style.display = "none";
+        if (rgRow) rgRow.style.display = "none";
+      } else if (p === "cloudflare") {
+        if (resLabel) resLabel.textContent = "Cloudflare Zone ID *";
+        if (resInput) resInput.placeholder = "e.g. 023e105f4ecef8ad9ca31a8372d0c353";
+        if (regionRow) regionRow.style.display = "none";
+        if (rgRow) rgRow.style.display = "none";
+      }
+    });
+  }
+
+  document.getElementById("add-resource-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = "Scanning cloud resource...";
+    try {
+      const provider = form.elements.provider.value;
+      const resource_id = form.elements.resource_id.value.trim();
+      const region = form.elements.region ? form.elements.region.value.trim() : null;
+      const resource_group = form.elements.resource_group ? form.elements.resource_group.value.trim() : null;
+
+      const result = await postJson("/api/resources/scan-single", {
+        provider,
+        resource_id,
+        region: region || null,
+        resource_group: resource_group || null
+      });
+
+      notify(result.message || "Resource scanned successfully!");
+      if (addModal) closeModal(addModal);
+      if (result.redirect_url) {
+        window.location.href = result.redirect_url;
+      } else {
+        setTimeout(() => window.location.reload(), 1000);
+      }
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Scan & Add Resource";
+    }
   });
 
   document.getElementById("passkey-enroll-form")?.addEventListener("submit", async event => {
@@ -398,4 +463,207 @@
   resourcesSearch?.addEventListener("input", filterResources);
   resourceProvider?.addEventListener("change", filterResources);
   resourceCompany?.addEventListener("change", filterResources);
+
+  // Policy Profile Selector Handler
+  document.getElementById("policy-select-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const profileId = form.elements.profile_id?.value;
+    if (!profileId) return;
+    submitBtn.disabled = true;
+    try {
+      const res = await postJson("/api/policies/select", {profile_id: profileId});
+      notify(res.message || "Security baseline updated.", false);
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      notify(err.message, true);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  // Supabase Configuration Handler
+  document.getElementById("supabase-config-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const url = form.elements.url?.value?.trim();
+    const key = form.elements.key?.value?.trim();
+    submitBtn.disabled = true;
+    try {
+      const res = await postJson("/api/supabase/config", {url, key});
+      notify(res.message || "Supabase configuration saved.", res.status !== "connected");
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      notify(err.message, true);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  // Supabase Modal & Sync Handlers
+  const supabaseModal = document.getElementById("supabase-modal");
+  document.querySelectorAll("[data-open-supabase-modal]").forEach(btn => btn.addEventListener("click", () => {
+    openModal(supabaseModal);
+  }));
+
+  const handleSupabaseSync = async (btn) => {
+    if (!btn) return;
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Syncing PostgreSQL...";
+    try {
+      const res = await postJson("/api/supabase/sync", {});
+      notify(res.message || "Successfully synced to Supabase!", false);
+      setTimeout(() => window.location.reload(), 1400);
+    } catch (err) {
+      notify(err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  };
+
+  document.getElementById("supabase-sync-btn")?.addEventListener("click", e => handleSupabaseSync(e.currentTarget));
+  document.getElementById("supabase-quick-sync-btn")?.addEventListener("click", e => handleSupabaseSync(e.currentTarget));
+
+  // Organic Water Ripple & Fluid Wave Canvas Simulation
+  function initWaterRippleCanvas() {
+    const canvas = document.getElementById("water-effect-canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+
+    window.addEventListener("resize", () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    const ripples = [];
+    const mouse = {
+      x: width / 2,
+      y: height / 2,
+      lastX: width / 2,
+      lastY: height / 2,
+      speed: 0,
+      active: false,
+    };
+
+    window.addEventListener("mousemove", e => {
+      mouse.active = true;
+      const dx = e.clientX - mouse.lastX;
+      const dy = e.clientY - mouse.lastY;
+      mouse.speed = Math.sqrt(dx * dx + dy * dy);
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+
+      if (mouse.speed > 3 && Math.random() < 0.45) {
+        ripples.push({
+          x: e.clientX,
+          y: e.clientY,
+          radius: 2,
+          maxRadius: Math.min(140 + mouse.speed * 2.5, 260),
+          alpha: Math.min(0.28 + mouse.speed * 0.015, 0.58),
+          speed: 1.8 + mouse.speed * 0.08,
+          hue: 195 + Math.random() * 25,
+        });
+      }
+      mouse.lastX = e.clientX;
+      mouse.lastY = e.clientY;
+    });
+
+    window.addEventListener("mouseleave", () => {
+      mouse.active = false;
+    });
+
+    window.addEventListener("click", e => {
+      for (let i = 0; i < 2; i++) {
+        ripples.push({
+          x: e.clientX,
+          y: e.clientY,
+          radius: 1 + i * 14,
+          maxRadius: Math.max(width, height) * 0.38,
+          alpha: 0.75 - i * 0.22,
+          speed: 4.2 - i * 0.8,
+          hue: 190 + i * 20,
+        });
+      }
+    });
+
+    let time = 0;
+
+    function renderWater() {
+      time += 0.014;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Atmospheric Deep Ocean Gradient
+      const bgGrad = ctx.createRadialGradient(
+        width * 0.5 + Math.sin(time * 0.5) * 80,
+        height * 0.35 + Math.cos(time * 0.5) * 60,
+        80,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.85
+      );
+      bgGrad.addColorStop(0, "rgba(8, 20, 38, 0.45)");
+      bgGrad.addColorStop(0.5, "rgba(5, 12, 24, 0.25)");
+      bgGrad.addColorStop(1, "rgba(4, 7, 17, 0.0)");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Ambient oceanic swells
+      for (let s = 0; s < 4; s++) {
+        const swellX = (width * (0.2 + s * 0.22)) + Math.sin(time * 0.8 + s * 1.5) * 90;
+        const swellY = (height * (0.3 + (s % 2) * 0.35)) + Math.cos(time * 0.6 + s) * 70;
+        const rad = 180 + Math.sin(time + s) * 40;
+
+        const swellGrad = ctx.createRadialGradient(swellX, swellY, 0, swellX, swellY, rad);
+        swellGrad.addColorStop(0, "rgba(56, 189, 248, 0.055)");
+        swellGrad.addColorStop(0.6, "rgba(16, 185, 129, 0.022)");
+        swellGrad.addColorStop(1, "transparent");
+
+        ctx.fillStyle = swellGrad;
+        ctx.beginPath();
+        ctx.arc(swellX, swellY, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Concentric liquid ripples
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rip = ripples[i];
+        rip.radius += rip.speed;
+        rip.alpha *= 0.965;
+
+        if (rip.alpha < 0.015 || rip.radius > rip.maxRadius) {
+          ripples.splice(i, 1);
+          continue;
+        }
+
+        ctx.beginPath();
+        ctx.arc(rip.x, rip.y, rip.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `hsla(${rip.hue}, 90%, 65%, ${rip.alpha * 0.6})`;
+        ctx.lineWidth = Math.max(1, 2.5 * (1 - rip.radius / rip.maxRadius));
+        ctx.stroke();
+
+        if (rip.radius > 20) {
+          ctx.beginPath();
+          ctx.arc(rip.x, rip.y, rip.radius * 0.78, 0, Math.PI * 2);
+          ctx.strokeStyle = `hsla(${rip.hue + 15}, 85%, 60%, ${rip.alpha * 0.25})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      requestAnimationFrame(renderWater);
+    }
+
+    requestAnimationFrame(renderWater);
+  }
+
+  initWaterRippleCanvas();
 })();

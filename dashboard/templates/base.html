@@ -4,59 +4,226 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <title>{% block title %}{{ page_title }}{% endblock %} · MultiCloudSecurity</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='20261018-cursor-glow-strong') }}">
+  <title>{% block title %}{{ page_title }}{% endblock %} · MultiCloudSecurity 2.0</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='20261126-cloud-fx-aesthetic') }}">
 </head>
 <body data-page="{{ page|default('') }}">
-  <div class="cursor-orb" id="cursor-orb" aria-hidden="true"></div>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="{{ url_for('dashboard_page') }}"><span class="brand-mark">◈</span><span><b>MultiCloudSecurity</b><small>Detect · Fix · Verify · Secure</small></span></a>
-      <div class="side-label">Workspace</div>
-      <nav class="nav-list">
-        {% for key,label,icon,endpoint in navigation %}
-        <a class="nav-link {% if page == key %}active{% endif %}" href="{{ url_for(endpoint) }}"><span class="nav-icon">{{ icon }}</span>{{ label }}</a>
-        {% endfor %}
-      </nav>
-      <div class="side-label providers-label">Cloud accounts</div>
-      <div class="cloud-link"><i class="provider-dot aws"></i>AWS</div>
-      <div class="cloud-link"><i class="provider-dot azure"></i>Azure</div>
-      <div class="cloud-link"><i class="provider-dot cisco"></i>Cisco Meraki</div>
-      <div class="cloud-link"><i class="provider-dot cloudflare"></i>Cloudflare</div>
-      <div class="sidebar-foot"><span class="online-dot"></span>Local security workspace<small>Snapshots and reports stay here</small></div>
-    </aside>
-    <main class="main-shell">
-      <header class="topbar">
-        <div class="crumb"><span>Security workspace</span><b>/</b><strong>{{ page_title }}</strong></div>
-        <div class="top-actions">
-          {% if current_user.role == 'admin' %}<a class="top-icon" href="{{ url_for('connections_page') }}" aria-label="Service connections" title="Service connections">⌁</a>{% endif %}
-          {% if page != 'settings' %}<a class="top-icon" href="{{ url_for('settings_page') }}" aria-label="Settings">⚙</a>{% endif %}
-          <span class="avatar">{{ current_user.username[:1]|upper }}</span>
-          <div class="user-chip"><b>{{ current_user.username }}</b><small>{{ current_user.role|title }}</small></div>
-          <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="logout" type="submit">Sign out</button></form>
+  <!-- Calming Organic Water Ripple & Fluid Wave Canvas -->
+  <canvas id="water-effect-canvas" class="water-effect-canvas" aria-hidden="true"></canvas>
+
+  <div class="site-wrapper">
+    <!-- Sleek Top Header (Replaces Cluttered Left Sidebar) -->
+    <header class="aesthetic-header">
+      <div class="header-left">
+        <a class="nav-brand" href="{{ url_for('portal_page') }}">
+          <div class="brand-cloud-logo">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <b>MultiCloud<span>Security</span></b>
+            <small>Autonomous Defense 2.0</small>
+          </div>
+        </a>
+
+        <!-- Central Navigation Driver: Main Portal Launchpad -->
+        <a class="portal-hub-pill {% if page == 'portal' %}active{% endif %}" href="{{ url_for('portal_page') }}" title="Go to Command Portal Launchpad">
+          <span class="hub-sym">⬡</span>
+          <span class="hub-label">Command Portal</span>
+        </a>
+      </div>
+
+      <!-- Cloud Provider Live Telemetry Pills -->
+      <div class="header-center">
+        <div class="cloud-pills-bar">
+          <span class="cloud-pill aws" title="Amazon Web Services S3"><i class="c-dot"></i>AWS S3</span>
+          <span class="cloud-pill azure" title="Microsoft Azure Storage"><i class="c-dot"></i>Azure</span>
+          <span class="cloud-pill cisco" title="Cisco Meraki Appliance"><i class="c-dot"></i>Meraki</span>
+          <span class="cloud-pill cf" title="Cloudflare Managed WAF"><i class="c-dot"></i>Cloudflare</span>
         </div>
-      </header>
-      <section class="page-content">
-        {% if demo_portfolio_loaded %}<div class="flash info">Fictional evaluator demo portfolio is active. Demo fixes update local sample data only; they never contact or change a cloud account.</div>{% endif %}
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}<div class="flash-stack">{% for category,message in messages %}{% if page != 'dashboard' or category != 'error' %}<div class="flash {{ category }}">{{ message }}</div>{% endif %}{% endfor %}</div>{% endif %}
-        {% endwith %}
-        {% block content %}{% endblock %}
-      </section>
+      </div>
+
+      <div class="header-right">
+        <!-- Supabase Cloud Project Quick Pill -->
+        <button class="supabase-status-pill" data-open-supabase-modal title="Open Supabase Cloud Database Box">
+          <span class="supa-glow-icon">⚡</span>
+          <span>Supabase DB</span>
+          <span class="supa-indicator {{ 'connected' if supabase_config and supabase_config.configured else 'pending' }}">
+            {{ 'Online' if supabase_config and supabase_config.configured else 'Setup' }}
+          </span>
+        </button>
+
+        {% if current_user.role == 'admin' %}
+          <a class="header-icon-btn" href="{{ url_for('connections_page') }}" title="Cloud Service Connections">⌁</a>
+          <a class="header-icon-btn" href="{{ url_for('settings_page') }}" title="Company Security Baselines &amp; Settings">⚙</a>
+        {% endif %}
+
+        <div class="user-profile-badge">
+          <span class="user-avatar">{{ current_user.username[:1]|upper }}</span>
+          <span class="user-name">{{ current_user.username }}</span>
+        </div>
+
+        <form method="post" action="{{ url_for('logout') }}" style="margin:0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="logout-btn" type="submit" title="Sign out">Exit</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="main-content-flow">
+      <!-- Golden-Ratio Breadcrumb Bar for Inner Pages (Main Page Drives Navigation) -->
+      {% if page != 'portal' %}
+      <div class="page-breadcrumb-banner">
+        <a class="crumb-portal-back" href="{{ url_for('portal_page') }}">
+          <span class="back-arrow">←</span> ⬡ Command Portal
+        </a>
+        <span class="crumb-slash">/</span>
+        <span class="crumb-page-current">{{ page_title }}</span>
+      </div>
+      {% endif %}
+
+      {% if demo_portfolio_loaded %}
+      <div class="flash info" style="margin-bottom:18px">
+        Fictional evaluator demo portfolio is active. Demo fixes update local sample data only; they never contact or change a cloud account.
+      </div>
+      {% endif %}
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-stack" style="margin-bottom:18px">
+          {% for category,message in messages %}
+            {% if page != 'dashboard' or category != 'error' %}
+            <div class="flash {{ category }}">{{ message }}</div>
+            {% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
     </main>
   </div>
+
+  <!-- Dedicated Supabase Cloud Project Modal Box -->
+  <div class="modal-backdrop" id="supabase-modal">
+    <section class="modal glass-modal" style="max-width:540px">
+      <div class="modal-head-row">
+        <div>
+          <h2>⚡ Supabase Cloud Database Box</h2>
+          <p>Centralized PostgreSQL telemetry, compliance scan logs, and policy baselines.</p>
+        </div>
+        <span class="badge {{ 'pass' if supabase_config and supabase_config.configured else 'pending' }}">
+          {{ 'PostgreSQL Synced' if supabase_config and supabase_config.configured else 'Not Configured' }}
+        </span>
+      </div>
+
+      <form id="supabase-config-form" style="margin-top:14px">
+        <label class="small-text" style="display:block;margin-bottom:5px;font-weight:700">Supabase Project URL</label>
+        <input class="field" name="url" placeholder="https://xyzproject.supabase.co" value="{{ supabase_config.url if supabase_config else '' }}" style="width:100%;margin-bottom:10px" required>
+
+        <label class="small-text" style="display:block;margin-bottom:5px;font-weight:700">Supabase API / Service Key</label>
+        <input class="field" name="key" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." value="{{ supabase_config.key if supabase_config else '' }}" style="width:100%;margin-bottom:14px" required>
+
+        <div class="modal-actions" style="margin-top:8px">
+          <button class="button secondary" type="button" data-close-modal>Close</button>
+          <button class="button secondary" type="submit">Save Supabase Config</button>
+          <button class="button primary" type="button" id="supabase-sync-btn">Sync to Supabase Now</button>
+          <a class="button secondary" href="{{ supabase_config.dashboard_url if supabase_config else 'https://supabase.com/dashboard' }}" target="_blank" rel="noopener noreferrer">
+            Open Supabase ↗
+          </a>
+        </div>
+      </form>
+
+      {% if supabase_config and supabase_config.project_ref %}
+      <div class="supa-details-box" style="margin-top:14px">
+        <small class="muted">Active Reference: <code>{{ supabase_config.project_ref }}</code> · Dashboard: <a href="{{ supabase_config.dashboard_url }}" target="_blank" style="color:#38bdf8">{{ supabase_config.dashboard_url }}</a></small>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+
   {% if current_user.role in ['admin','operator'] %}
-  <div class="modal-backdrop" id="scan-modal"><section class="modal"><h2>Scan cloud resources</h2><p>Collect current provider security configuration and update the inventory. Scanning is read only.</p><form id="scan-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="scan-options">{% for provider in ['aws','azure','cisco','cloudflare'] %}<label class="check-label"><input type="checkbox" name="providers" value="{{ provider }}" checked>{{ provider|title }}</label>{% endfor %}</div><label class="check-label" style="margin-top:15px"><input type="checkbox" id="auto-scan">Enable repeated scans every 5 minutes while this browser is open</label><div class="muted small-text" style="margin-top:5px">Repeated scans call the selected cloud APIs and may use API quota.</div><div class="modal-actions"><button class="button secondary" type="button" data-close-modal>Cancel</button><button class="button primary" type="submit">Start scan</button></div></form></section></div>
+  <!-- Scan Modal -->
+  <div class="modal-backdrop" id="scan-modal">
+    <section class="modal glass-modal">
+      <h2>Scan Cloud Infrastructure</h2>
+      <p>Initiate asynchronous multi-provider security inspection across your active cloud estate.</p>
+      <form id="scan-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="scan-options" style="margin:16px 0">
+          {% for provider in ['aws','azure','cisco','cloudflare'] %}
+          <label class="check-label"><input type="checkbox" name="providers" value="{{ provider }}" checked> {{ provider|title }}</label>
+          {% endfor %}
+        </div>
+        <label class="check-label" style="margin-top:12px">
+          <input type="checkbox" id="auto-scan"> Auto-rescan every 5 minutes while dashboard is open
+        </label>
+        <div class="modal-actions" style="margin-top:20px">
+          <button class="button secondary" type="button" data-close-modal>Cancel</button>
+          <button class="button primary" type="submit">Launch Multi-Cloud Scan</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Single Resource Scan Modal -->
+  <div class="modal-backdrop" id="add-resource-modal">
+    <section class="modal glass-modal" style="max-width:520px">
+      <h2>Scan &amp; Add Live Cloud Resource</h2>
+      <p>Add a real-world S3 bucket or storage resource directly into the multi-cloud security engine.</p>
+      <form id="add-resource-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div style="margin:12px 0">
+          <label class="small-text" style="display:block;margin-bottom:4px;font-weight:700">Cloud Provider *</label>
+          <select class="select" id="add-resource-provider" name="provider" style="width:100%" required>
+            <option value="aws" selected>AWS S3 Bucket</option>
+            <option value="azure">Azure Storage Account</option>
+            <option value="cisco">Cisco Meraki Network</option>
+            <option value="cloudflare">Cloudflare Zone</option>
+          </select>
+        </div>
+        <div style="margin:12px 0">
+          <label class="small-text" id="add-resource-id-label" style="display:block;margin-bottom:4px;font-weight:700">S3 Bucket Name *</label>
+          <input class="field" id="add-resource-id" name="resource_id" placeholder="e.g. sathwik69-shreeshanth-vikas-02prakhyath" style="width:100%" required>
+        </div>
+        <div id="add-resource-region-row" style="margin:12px 0">
+          <label class="small-text" style="display:block;margin-bottom:4px">Region (optional)</label>
+          <input class="field" name="region" placeholder="e.g. ap-south-1, us-east-1" style="width:100%">
+        </div>
+        <div id="add-resource-rg-row" style="margin:12px 0;display:none">
+          <label class="small-text" style="display:block;margin-bottom:4px">Resource Group (optional)</label>
+          <input class="field" name="resource_group" placeholder="e.g. rg-production" style="width:100%">
+        </div>
+        <div class="modal-actions" style="margin-top:20px">
+          <button class="button secondary" type="button" data-close-modal>Cancel</button>
+          <button class="button primary" type="submit">Scan &amp; Inspect Resource</button>
+        </div>
+      </form>
+    </section>
+  </div>
   {% endif %}
-  <div class="scan-toast" id="scan-toast" role="status"></div>
+
+  <!-- Cloud Security AI Assistant -->
   <section class="assistant-panel" id="cloud-assistant" aria-label="Cloud security assistant" hidden data-provider="{{ resource.provider if resource is defined else '' }}" data-resource-id="{{ resource.resource_id if resource is defined else '' }}">
-    <header class="assistant-head"><div><b>Cloud Security Assistant</b><small>Ask about cloud services or this resource</small></div><button class="assistant-close" type="button" aria-label="Close assistant">×</button></header>
-    <div class="assistant-disclaimer">Answers use the saved scan and built-in cloud security guidance. Verify provider settings before applying changes.</div>
-    <div class="assistant-messages" id="assistant-messages" aria-live="polite"><div class="assistant-message assistant-bot">Hi! Ask how to fix a finding, or ask a cloud security question about AWS, Azure, Meraki, Cloudflare, IAM, networking, encryption, or logging.</div></div>
-    <form class="assistant-form" id="assistant-form"><label class="sr-only" for="assistant-input">Your cloud security question</label><input id="assistant-input" maxlength="1500" autocomplete="off" placeholder="Ask a cloud security question…" required><button class="button primary" type="submit">Ask</button></form>
+    <header class="assistant-head">
+      <div><b>Cloud Security Assistant</b><small>RAG-Grounded Policy &amp; Threat Intelligence</small></div>
+      <button class="assistant-close" type="button" aria-label="Close assistant">×</button>
+    </header>
+    <div class="assistant-disclaimer">Answers grounded in live cloud state, company security baselines, and CIS/NIST benchmarks.</div>
+    <div class="assistant-messages" id="assistant-messages" aria-live="polite">
+      <div class="assistant-message assistant-bot">Hi! I am your Multi-Cloud Security Assistant. Ask me how to harden real S3 buckets, evaluate baseline policies, or remediate active findings.</div>
+    </div>
+    <form class="assistant-form" id="assistant-form">
+      <input id="assistant-input" maxlength="1500" autocomplete="off" placeholder="Ask about S3 hardening, CIS controls, or baselines…" required>
+      <button class="button primary" type="submit">Ask</button>
+    </form>
   </section>
-  <button class="assistant-launch" id="assistant-launch" type="button" aria-controls="cloud-assistant" aria-expanded="false"><span>✦</span> Cloud assistant</button>
-  <script src="{{ url_for('static', filename='app.js', v='20261030-dashboard-quiet') }}" defer></script>
+  <button class="assistant-launch" id="assistant-launch" type="button" aria-controls="cloud-assistant" aria-expanded="false">
+    <span>✦</span> Cloud Assistant
+  </button>
+
+  <script src="{{ url_for('static', filename='app.js', v='20261126-cloud-fx-aesthetic') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

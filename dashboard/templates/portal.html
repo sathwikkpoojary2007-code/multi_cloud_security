@@ -1,0 +1,333 @@
+{% extends "base.html" %}{% block content %}
+<div class="portal-hero-section">
+  <!-- Glowing Cloud Architecture Artwork SVG -->
+  <div class="portal-cloud-art">
+    <svg width="220" height="110" viewBox="0 0 220 110" fill="none" class="cloud-hero-svg">
+      <defs>
+        <linearGradient id="cloudGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#38bdf8" />
+          <stop offset="50%" stop-color="#00f0ff" />
+          <stop offset="100%" stop-color="#10b981" />
+        </linearGradient>
+        <filter id="cloudSoftGlow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="6" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <!-- Orbital Connection Rings -->
+      <ellipse cx="110" cy="55" rx="95" ry="38" stroke="rgba(56, 189, 248, 0.22)" stroke-dasharray="3 5" stroke-width="1.2"/>
+      <ellipse cx="110" cy="55" rx="70" ry="26" stroke="rgba(16, 185, 129, 0.25)" stroke-width="1"/>
+
+      <!-- Central Shield Cloud Core -->
+      <path d="M142 66H88a24 24 0 0 1-4.8-47.5A32 32 0 0 1 144 32a26 26 0 0 1-2 34Z" fill="rgba(12, 22, 40, 0.75)" stroke="url(#cloudGrad)" stroke-width="2" filter="url(#cloudSoftGlow)"/>
+
+      <!-- Provider Satellites -->
+      <g transform="translate(18, 55)"><circle r="7" fill="#ff9b34" filter="url(#cloudSoftGlow)"/><text y="14" font-size="7" fill="#ff9b34" font-family="'DM Sans',sans-serif" text-anchor="middle">AWS</text></g>
+      <g transform="translate(68, 18)"><circle r="7" fill="#38a5f5" filter="url(#cloudSoftGlow)"/><text y="-9" font-size="7" fill="#38a5f5" font-family="'DM Sans',sans-serif" text-anchor="middle">Azure</text></g>
+      <g transform="translate(152, 18)"><circle r="7" fill="#10b981" filter="url(#cloudSoftGlow)"/><text y="-9" font-size="7" fill="#10b981" font-family="'DM Sans',sans-serif" text-anchor="middle">Meraki</text></g>
+      <g transform="translate(202, 55)"><circle r="7" fill="#f59434" filter="url(#cloudSoftGlow)"/><text y="14" font-size="7" fill="#f59434" font-family="'DM Sans',sans-serif" text-anchor="middle">Cloudflare</text></g>
+    </svg>
+  </div>
+
+  <div class="portal-badge-pill">
+    <span class="pulse-emerald-dot"></span>
+    <span>AESTHETIC CLOUD INTELLIGENCE &bull; MULTI-CLOUD SECURITY 2.0</span>
+  </div>
+
+  <h1 class="portal-hero-title">Multi-Cloud Security Command Portal</h1>
+  <p class="portal-hero-lead">
+    Autonomous cloud posture management, dynamic company baseline personalization, and AI-assisted verified remediation across Amazon Web Services, Microsoft Azure, Cisco Meraki, and Cloudflare.
+  </p>
+
+  <div class="portal-action-row">
+    {% if current_user.role in ['admin', 'operator'] %}
+      <button class="button primary" data-open-scan>
+        <span class="btn-icon">↻</span> Launch Multi-Cloud Scan
+      </button>
+      <button class="button secondary" data-open-add-resource>
+        <span class="btn-icon">+</span> Add &amp; Scan Real Bucket
+      </button>
+    {% endif %}
+    <a class="button secondary" href="{{ url_for('dashboard_page') }}">
+      <span class="btn-icon">📈</span> Open Live Telemetry Graphs
+    </a>
+    <button class="button secondary" data-open-supabase-modal>
+      <span class="btn-icon" style="color:#38bdf8">⚡</span> Supabase Project Box ↗
+    </button>
+  </div>
+</div>
+
+<!-- DEDICATED SUPABASE CLOUD DATABASE PROJECT BOX -->
+<div class="glass-panel supa-showcase-box" style="margin-bottom:28px">
+  <div class="supa-showcase-left">
+    <div class="supa-brand-icon">⚡</div>
+    <div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <h3 class="supa-box-title">Supabase Cloud Database Backend</h3>
+        <span class="badge {{ 'pass' if supabase_config and supabase_config.configured else 'pending' }}">
+          {{ 'Connected: ' ~ supabase_config.project_ref if supabase_config and supabase_config.configured else 'Configuration Required' }}
+        </span>
+      </div>
+      <p class="supa-box-desc">
+        Real-time PostgreSQL database synchronization storing scan reports, inventory assets, security findings, and customized policy baselines.
+      </p>
+    </div>
+  </div>
+
+  <div class="supa-showcase-right">
+    <button class="button secondary small" data-open-supabase-modal>Configure Connection</button>
+    <button class="button primary small" id="supabase-quick-sync-btn">Sync to Supabase Now</button>
+    <a class="button secondary small" href="{{ supabase_config.dashboard_url if supabase_config else 'https://supabase.com/dashboard' }}" target="_blank" rel="noopener noreferrer">
+      Open Supabase Dashboard ↗
+    </a>
+  </div>
+</div>
+
+<!-- Golden Ratio KPI Summary Strip -->
+<div class="grid portal-kpis-golden" style="margin-bottom:32px">
+  <div class="glass-card kpi-glass-mini">
+    <div class="mini-glyph" style="color:#38bdf8">☁</div>
+    <div>
+      <span class="mini-label">Monitored Assets</span>
+      <b class="mini-val">{{ summary.resource_count }}</b>
+      <small class="mini-sub">Across 4 Providers</small>
+    </div>
+  </div>
+
+  <div class="glass-card kpi-glass-mini">
+    <div class="mini-glyph" style="color:#ff3366">⚑</div>
+    <div>
+      <span class="mini-label">Vulnerabilities</span>
+      <b class="mini-val" style="color:#ff3366">{{ summary.finding_count }}</b>
+      <small class="mini-sub">{{ summary.findings_by_severity.get('CRITICAL',0) }} Critical Findings</small>
+    </div>
+  </div>
+
+  <div class="glass-card kpi-glass-mini">
+    <div class="mini-glyph" style="color:#f59e0b">▥</div>
+    <div>
+      <span class="mini-label">Risk Exposure</span>
+      <b class="mini-val" style="color:#f59e0b">{{ summary.average_risk }}<small class="risk-denom">/100</small></b>
+      <small class="mini-sub">{{ summary.high_risk_count }} High Risk Assets</small>
+    </div>
+  </div>
+
+  <div class="glass-card kpi-glass-mini">
+    <div class="mini-glyph" style="color:#10b981">✓</div>
+    <div>
+      <span class="mini-label">Verified Fixes</span>
+      <b class="mini-val" style="color:#10b981">{{ remediation_counts.get('VERIFIED',0) }}</b>
+      <small class="mini-sub">Autonomous Fix &amp; Rescan</small>
+    </div>
+  </div>
+
+  <div class="glass-card kpi-glass-mini">
+    <div class="mini-glyph" style="color:#818cf8">⚙</div>
+    <div>
+      <span class="mini-label">Active Baseline</span>
+      <b class="mini-val" style="font-size:14px;color:#818cf8" title="{{ active_profile.name }}">
+        {{ active_profile.id.replace('_', ' ')|title }}
+      </b>
+      <small class="mini-sub">{{ active_profile.industry }}</small>
+    </div>
+  </div>
+</div>
+
+<!-- 10 INTERACTIVE MODULE LAUNCH CARDS (Driving User to Pages) -->
+<div class="portal-grid-golden">
+  <!-- 1. Dashboard -->
+  <div class="glass-panel portal-hub-card" data-module="dashboard">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#00f0ff">
+        <span class="module-icon">⌂</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#00f0ff">Live Telemetry</span>
+    </div>
+    <h3 class="module-title">Security Dashboard &amp; Graphs</h3>
+    <p class="module-desc">
+      Executive telemetry overview with glowing Bézier risk curve graphs, multi-provider health wave charts, and compliance donut distributions.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('dashboard_page') }}">
+        Open Dashboard <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 2. Cloud Resources -->
+  <div class="glass-panel portal-hub-card" data-module="resources">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#10b981">
+        <span class="module-icon">☁</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#10b981">{{ resources|length }} Monitored Assets</span>
+    </div>
+    <h3 class="module-title">Cloud Resource Inventory</h3>
+    <p class="module-desc">
+      Inspect real-world S3 buckets, Azure storage accounts, Meraki networks, and Cloudflare zones with single-target rescan and live verification.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('resources_page') }}">
+        Inspect Inventory <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 3. Threat Findings -->
+  <div class="glass-panel portal-hub-card" data-module="findings">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#ff3366">
+        <span class="module-icon">⚑</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#ff3366">{{ summary.finding_count }} Active Findings</span>
+    </div>
+    <h3 class="module-title">Security Threat Findings</h3>
+    <p class="module-desc">
+      Detailed misconfigurations and security violations prioritized by ML severity: public S3 access, unencrypted storage, and permissive firewall rules.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('findings_page') }}">
+        Review Findings <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 4. Risk Matrix -->
+  <div class="glass-panel portal-hub-card" data-module="risk">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#f59e0b">
+        <span class="module-icon">▥</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#f59e0b">Index: {{ summary.average_risk }}/100</span>
+    </div>
+    <h3 class="module-title">Risk Scoring Matrix</h3>
+    <p class="module-desc">
+      Mathematical weighted risk scoring model combining network exposure, unencrypted data, and credential posture across your infrastructure.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('risk_page') }}">
+        Analyze Risk <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 5. AI Remediation -->
+  <div class="glass-panel portal-hub-card" data-module="remediation">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#00ff88">
+        <span class="module-icon">🔧</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#00ff88">AI Auto-Fix Active</span>
+    </div>
+    <h3 class="module-title">AI-Assisted Remediation</h3>
+    <p class="module-desc">
+      Autonomous fix execution with admin authorization, enabling S3 Block Public Access, server-side encryption, and WAF protection.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('remediation_page') }}">
+        Execute Fixes <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 6. Compliance & Benchmarks -->
+  <div class="glass-panel portal-hub-card" data-module="compliance">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#38bdf8">
+        <span class="module-icon">▤</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#38bdf8">CIS &amp; NIST</span>
+    </div>
+    <h3 class="module-title">Compliance Benchmarks</h3>
+    <p class="module-desc">
+      Comprehensive mappings against CIS Amazon Web Services Foundations Benchmark, NIST CSF, and NIST SP 800-53 security control checks.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('compliance_page') }}">
+        Check Compliance <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 7. ML Triage -->
+  <div class="glass-panel portal-hub-card" data-module="ml">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#818cf8">
+        <span class="module-icon">◈</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#818cf8">ML Risk Engine</span>
+    </div>
+    <h3 class="module-title">Machine Learning Triage</h3>
+    <p class="module-desc">
+      Pre-trained synthetic baseline risk model classifying multi-cloud risk bands with statistical confidence levels and continuous retraining.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('ml_page') }}">
+        Inspect Model <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 8. Reports -->
+  <div class="glass-panel portal-hub-card" data-module="reports">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#00f0ff">
+        <span class="module-icon">▧</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#00f0ff">Audit Exports</span>
+    </div>
+    <h3 class="module-title">Audit Reports &amp; Artifacts</h3>
+    <p class="module-desc">
+      Export cryptographic scan runs, human-readable ASCII summaries, and full JSON artifacts ready for auditors and security compliance teams.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('reports_page') }}">
+        Export Reports <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 9. Service Connections -->
+  <div class="glass-panel portal-hub-card" data-module="connections">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#ff9b34">
+        <span class="module-icon">⌁</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#ff9b34">4 Cloud Providers</span>
+    </div>
+    <h3 class="module-title">Cloud Service Connections</h3>
+    <p class="module-desc">
+      Secure, encrypted credential storage and live connection testing for AWS, Microsoft Azure, Cisco Meraki, and Cloudflare.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('connections_page') }}">
+        Manage Keys <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 10. Settings & Policies -->
+  <div class="glass-panel portal-hub-card" data-module="settings">
+    <div class="card-top-bar">
+      <div class="module-icon-wrap" style="--m-color:#10b981">
+        <span class="module-icon">⚙</span>
+      </div>
+      <span class="module-status-chip" style="--chip-color:#10b981">
+        {{ 'Supabase Active' if supabase_config and supabase_config.configured else 'Policy Personalization' }}
+      </span>
+    </div>
+    <h3 class="module-title">Company Baselines &amp; Settings</h3>
+    <p class="module-desc">
+      Personalize security baselines (Healthcare Strict, E-Commerce Media, Enterprise, Custom), sync to Supabase PostgreSQL, and manage users.
+    </p>
+    <div class="module-foot">
+      <a class="button primary full-btn" href="{{ url_for('settings_page') }}">
+        Configure Baseline <span class="arr">→</span>
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

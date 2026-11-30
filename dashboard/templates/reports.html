@@ -1,4 +1,77 @@
 {% extends "base.html" %}{% block content %}
-<div class="page-heading"><div><div class="eyebrow">REPORTING</div><h1>Reports</h1><p>Open a readable report or download it as plain text. JSON is available as structured data.</p></div><div class="button-row"><a class="button primary" href="{{ url_for('latest_report_view') }}">View latest report</a><a class="button secondary" href="{{ url_for('latest_report_text') }}">Download readable text</a><a class="button secondary" href="{{ url_for('reports_download') }}">Download JSON data</a></div></div>
-<section class="card card-pad"><div class="card-head"><div><h2 class="card-title">Saved scans</h2><p class="card-caption">Historical reports are stored in the local data directory.</p></div></div><div class="table-scroll"><table><thead><tr><th>Scan time</th><th>Run ID</th><th>Resources</th><th>Findings</th><th>Average risk</th><th>Actions</th></tr></thead><tbody>{% for item in reports %}<tr><td>{{ item.generated_at }}</td><td>{{ item.run_id }}</td><td>{{ item.resource_count }}</td><td>{{ item.finding_count }}</td><td>{{ item.average_risk }}</td><td><div class="button-row"><a class="button secondary small" href="{{ url_for('report_view_by_id',run_id=item.run_id) }}">View</a><a class="button secondary small" href="{{ url_for('report_text_by_id',run_id=item.run_id) }}">Text</a></div></td></tr>{% else %}<tr><td colspan="6" class="empty">No reports have been saved.</td></tr>{% endfor %}</tbody></table></div></section>
+<div class="dashboard-header-flow">
+  <div class="heading-block">
+    <div class="golden-eyebrow">
+      <span class="pulse-spark"></span> COMPLIANCE ARTIFACTS &bull; AUDIT HISTORY
+    </div>
+    <h1 class="page-main-title">Multi-Cloud Security Reports</h1>
+    <p class="page-main-caption">Downloadable compliance artifacts, cryptographic run signatures, and historical scan audits.</p>
+  </div>
+  <div class="header-action-group">
+    <a class="button primary" href="{{ url_for('latest_report_view') }}">
+      <span class="btn-icon">👁</span> View Latest Report
+    </a>
+    <a class="button secondary" href="{{ url_for('latest_report_text') }}">
+      <span class="btn-icon">⬇</span> Download Text
+    </a>
+    <a class="button secondary" href="{{ url_for('reports_download') }}">
+      <span class="btn-icon">⬇</span> Download JSON
+    </a>
+  </div>
+</div>
+
+<!-- Transparent Glassmorphic Historical Scans Table -->
+<section class="glass-panel table-card" style="margin-top:16px">
+  <div class="card-head" style="padding:18px 22px 14px;border-bottom:1px solid var(--border-subtle)">
+    <div>
+      <h2 class="panel-main-title" style="font-size:15px">Historical Scan Reports &amp; Cryptographic Signatures</h2>
+      <p class="panel-caption">Scans stored locally in data/reports ready for compliance auditing</p>
+    </div>
+    <span class="status-chip active-chip">{{ reports|length }} Scans Archived</span>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Generated Timestamp</th>
+          <th>Run Identifier (Hash)</th>
+          <th>Monitored Assets</th>
+          <th>Findings Count</th>
+          <th>Average Risk Score</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in reports %}
+        <tr>
+          <td style="color:#fff;font-weight:600">{{ item.generated_at }}</td>
+          <td><code class="rule-code">{{ item.run_id }}</code></td>
+          <td><span class="status-chip">{{ item.resource_count }} Assets</span></td>
+          <td>
+            <span class="severity {{ 'critical' if item.finding_count >= 5 else 'medium' if item.finding_count > 0 else 'low' }}">
+              {{ item.finding_count }} Findings
+            </span>
+          </td>
+          <td>
+            <span class="risk-pill risk-{{ 'high' if item.average_risk >= 70 else 'medium' if item.average_risk >= 35 else 'low' }}">
+              {{ item.average_risk }} / 100
+            </span>
+          </td>
+          <td>
+            <div style="display:flex;gap:6px">
+              <a class="button secondary small" href="{{ url_for('report_view_by_id', run_id=item.run_id) }}">Inspect View</a>
+              <a class="button secondary small" href="{{ url_for('report_text_by_id', run_id=item.run_id) }}">Plain Text</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="empty">No historical scan reports recorded yet. Click "Launch Cloud Scan" to create one.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}

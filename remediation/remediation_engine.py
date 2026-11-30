@@ -3,23 +3,11 @@ MultiCloudSecurity remediation engine.
 
 The remediation engine converts approved recommendations
 into provider-specific remediation actions.
-
-Safety model:
-
-    recommendation
-          ↓
-    approval required
-          ↓
-    remediation action
-          ↓
-    re-scan
-          ↓
-    verification
 """
 
-
 from remediation.aws_remediation import (
-    enable_s3_block_public_access
+    enable_s3_block_public_access,
+    enable_s3_encryption,
 )
 
 
@@ -34,7 +22,6 @@ def remediate_finding(
     """
 
     if not approved:
-
         return {
             "status": "PENDING_APPROVAL",
             "message": (
@@ -44,36 +31,22 @@ def remediate_finding(
             "recommendation": recommendation
         }
 
-    provider = recommendation.get(
-        "provider"
-    )
-
-    remediation_type = recommendation.get(
-        "remediation_type"
-    )
-
-    resource_id = recommendation.get(
-        "resource_id"
-    )
+    provider = recommendation.get("provider")
+    remediation_type = recommendation.get("remediation_type")
+    resource_id = recommendation.get("resource_id")
 
     # ---------------------------------------------------------
     # AWS S3
     # ---------------------------------------------------------
-
-    if (
-        provider == "aws"
-        and remediation_type
-        == "AWS_S3_BLOCK_PUBLIC_ACCESS"
-    ):
-
-        return enable_s3_block_public_access(
-            resource_id
-        )
+    if provider == "aws":
+        if remediation_type == "AWS_S3_BLOCK_PUBLIC_ACCESS":
+            return enable_s3_block_public_access(resource_id)
+        if remediation_type == "AWS_S3_ENABLE_ENCRYPTION":
+            return enable_s3_encryption(resource_id)
 
     # ---------------------------------------------------------
     # Unsupported remediation
     # ---------------------------------------------------------
-
     return {
         "status": "NOT_IMPLEMENTED",
         "message": (

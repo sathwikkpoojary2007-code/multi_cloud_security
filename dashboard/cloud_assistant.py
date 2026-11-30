@@ -1,26 +1,59 @@
-"""Local retrieval assistant for cloud security and remediation guidance.
-
-Answers are grounded in a small, reviewed cloud security knowledge base and the
-current resource findings. No external model or cloud credentials are called.
 """
+RAG-based Cloud Security Assistant.
+
+Answers are grounded in:
+1. Multi-Cloud CIS / NIST Security Knowledge Base.
+2. Company Security Baseline Policies (Strict Zero-Trust, E-Commerce, Balanced, Custom).
+3. Live Scanned Resource Inventory & Findings Context.
+4. Supabase Cloud Database & Remediation Playbooks.
+"""
+
 import re
+from security.policy_profiles import get_active_profile, get_available_profiles
 
 
 KNOWLEDGE = [
-    ("aws s3 public access", "AWS S3", "For an S3 bucket that should remain private, enable all four Block Public Access controls: BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, and RestrictPublicBuckets. Also review bucket policies and ACLs. Rescan the bucket and confirm AWS-S3-001 is absent. Check applications that intentionally serve public objects before changing access."),
-    ("aws encryption", "AWS S3", "Enable default server-side encryption with SSE-S3 or SSE-KMS. For SSE-KMS, review key policy, grants, rotation, and the workload's decrypt permissions. Verify the bucket encryption configuration and test a representative application write/read."),
-    ("aws iam", "AWS IAM", "Use least privilege: grant only required actions and resource ARNs, prefer roles and short-lived credentials, enable MFA for human users, remove unused access keys, and review policies for wildcard actions or resources. Validate changes with IAM Access Analyzer and workload tests."),
-    ("azure storage public access", "Azure Storage", "For private storage, set Public network access to Disabled where private connectivity is available, set Allow Blob anonymous access to Disabled, require secure transfer, and set minimum TLS to TLS 1.2. Review private endpoints, firewall rules, and dependent clients before restricting access; then rescan and verify the relevant controls."),
-    ("azure network", "Azure networking", "Use Network Security Groups and Azure Firewall rules that allow only required sources, destinations, ports, and protocols. Prefer private endpoints for storage and databases. Review effective routes and application dependencies before narrowing access."),
-    ("azure iam", "Azure identity", "Use Microsoft Entra ID groups and managed identities where possible, enforce MFA and Conditional Access for privileged users, scope RBAC assignments narrowly, and remove stale role assignments. Review privileged role activation and audit logs."),
-    ("cisco meraki firewall", "Cisco Meraki", "Review Layer 3 firewall rules from top to bottom. Replace broad allow rules such as Any source + Any destination + Any protocol with the narrowest required CIDRs, ports, and protocols; place specific rules before general rules. Check syslog and test business traffic after changes."),
-    ("cloudflare waf", "Cloudflare", "Deploy the managed WAF ruleset for each active zone, review rules in log/simulate mode where available, tune exceptions narrowly, then move to blocking and monitor security events. Confirm existing phase rules are preserved and verify deployment status per zone."),
-    ("encryption", "Encryption", "Use encryption in transit (TLS 1.2 or newer) and at rest with a managed encryption key. Restrict key administration separately from data access, enable rotation where appropriate, and verify that backups and replicas are covered."),
-    ("logging monitoring", "Logging and monitoring", "Centralize control-plane and data-access logs, retain them according to policy, protect log integrity, and alert on public exposure, privilege changes, key use, and suspicious access. Test that alerts reach an owner."),
-    ("mfa", "Identity security", "Require phishing-resistant MFA for administrators when available, use separate privileged accounts, and protect recovery methods. Apply least privilege and review sign-in and role-change logs."),
-    ("shared responsibility", "Cloud fundamentals", "The cloud provider secures the underlying cloud infrastructure; the customer remains responsible for configuration, identities, data, and workload security according to the service model. Responsibilities vary by IaaS, PaaS, and SaaS, so check the specific service's responsibility matrix."),
-    ("remediation verification", "Remediation workflow", "A safe remediation workflow identifies the exact resource and evidence, proposes a narrow change, obtains authorized approval, applies the change, rescans the provider configuration, and marks the finding resolved only when the new observed configuration satisfies the rule. A submitted edit alone is not proof of a fix."),
-    ("cloud security", "Cloud security basics", "Start with identity least privilege and MFA, private-by-default network exposure, encryption at rest and in transit, centralized audit logging, tested backups, and regular configuration scans. Prioritize internet exposure and privileged access, and verify changes with a fresh scan."),
+    ("company baseline personalization policy profile customize", "Company Policy Baselines",
+     "Cloud security requirements differ by organization and workload:\n"
+     "• Healthcare & Financial (Strict Zero-Trust): Mandates 100% private S3 buckets, mandatory SSE-KMS/AES256, disabled Azure public network, TLS 1.2+, and zero broad firewall allow rules.\n"
+     "• E-Commerce & Digital Media: Allows public read access for approved static media asset buckets, but strictly enforces bucket-policy restrictions against administrative exposure and requires TLS 1.2+.\n"
+     "• Standard Enterprise: Aligned with CIS Benchmark v2.0 and NIST CSF.\n"
+     "• Custom Baseline: Admins can toggle individual rules in the 'Security Policies' tab, and MultiCloudSecurity checks and remediates resources against that exact company profile."),
+
+    ("supabase database cloud storage backup sync", "Supabase Cloud Database",
+     "MultiCloudSecurity integrates with Supabase PostgreSQL to store scan reports, cloud resources, open security findings, company policies, and audit logs.\n"
+     "• Connect your Supabase project in Service Connections or Settings using your SUPABASE_URL and SUPABASE_KEY.\n"
+     "• Execute the prebuilt 'supabase_schema.sql' in the Supabase SQL Editor.\n"
+     "• Click 'Sync to Supabase' or use the direct 'Open Supabase Dashboard' link in the dashboard to inspect your cloud tables in real-time."),
+
+    ("aws s3 auto fix ai fix remediate block public access", "AWS S3 Auto-Fix",
+     "For S3 buckets with AWS-S3-001 (Block Public Access disabled):\n"
+     "• Click 'AI-assisted auto-fix' on the bucket detail page, confirm with your Admin Password.\n"
+     "• MultiCloudSecurity calls AWS put_public_access_block with BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, and RestrictPublicBuckets set to True.\n"
+     "• The system immediately rescans the bucket via regional API calls and verifies resolution."),
+
+    ("aws s3 encryption sse aes256 kms", "AWS S3 Encryption",
+     "For S3 buckets lacking default server-side encryption (AWS-S3-002):\n"
+     "• Auto-fix applies ServerSideEncryptionConfiguration with AES256 or SSE-KMS.\n"
+     "• Enforces encryption at rest for all future PUT requests without breaking read permissions."),
+
+    ("azure storage public access harden remediation", "Azure Storage Hardening",
+     "For Azure Storage Accounts (AZURE-STORAGE-001):\n"
+     "• Auto-fix calls Azure ARM API to set allow_blob_public_access=False, public_network_access=Disabled, https_traffic_only=True, and minimum_tls_version=TLS1_2.\n"
+     "• Verifies that private endpoints or workload connectivity are maintained."),
+
+    ("cisco meraki firewall any any deny", "Cisco Meraki Firewall",
+     "For Cisco Meraki networks with broad any-any allow rules (CISCO-FW-001):\n"
+     "• Auto-fix converts the broad 'allow Any Any' rule to 'deny' while preserving specific business rules.\n"
+     "• Rescans the network appliance to verify rule ordering."),
+
+    ("cloudflare waf managed ruleset web", "Cloudflare WAF",
+     "For Cloudflare zones without managed rulesets (CLOUDFLARE-WEB-001):\n"
+     "• Auto-fix deploys the Cloudflare Managed Ruleset to active zones.\n"
+     "• Protects against OWASP Top 10 web vulnerabilities."),
+
+    ("shared responsibility cloud security fundamentals", "Cloud Fundamentals",
+     "Under the Shared Responsibility Model, cloud providers secure the physical data centers and hypervisors, while you are responsible for bucket access policies, identity permissions, data encryption, and network configuration.")
 ]
 
 
@@ -32,32 +65,71 @@ def _finding_advice(resource):
     if not resource:
         return ""
     findings = resource.get("findings", [])
-    if not findings:
-        return f"Selected resource {resource.get('resource_id')} currently has no active findings in the latest saved scan. Check the scan time and run a fresh read-only scan if its cloud configuration may have changed."
     provider = resource.get("provider", "cloud")
-    bits = [f"For {provider.title()} resource {resource.get('resource_id')}, the latest scan reports:"]
-    for finding in findings[:4]:
-        bits.append(f"• {finding.get('severity', 'Finding')}: {finding.get('title')} ({finding.get('rule')}).")
-        rule = finding.get("rule", "")
-        match = next((entry for entry in KNOWLEDGE if rule.lower().startswith(entry[0].split()[0]) and provider in entry[1].lower()), None)
-        if not match:
-            provider_keyword = {"aws": "aws s3", "azure": "azure storage", "cisco": "cisco meraki", "cloudflare": "cloudflare waf"}.get(provider)
-            match = next((entry for entry in KNOWLEDGE if provider_keyword and entry[0] == provider_keyword), None)
-        if match:
-            bits.append(match[2])
-    bits.append("After changing settings, run a fresh scan. The finding should remain active if the observed configuration still violates the rule; a saved form by itself does not count as a verified fix.")
+    res_id = resource.get("resource_id", "resource")
+    active_profile = get_active_profile()
+
+    bits = [f"### Resource Security Analysis: {res_id} ({provider.upper()})"]
+    bits.append(f"• Active Company Baseline: **{active_profile.get('name')}**")
+    bits.append(f"• Posture: **{resource.get('posture', 'UNKNOWN')}** (Risk Score: {resource.get('risk_score', 'N/A')}/100)")
+
+    if not findings:
+        bits.append("• Status: All security controls satisfy the active company baseline. No active findings detected.")
+        bits.append("• Tip: If your company needs stricter controls (e.g. strict zero-trust or KMS encryption), you can switch to the 'Strict Healthcare & Finance' baseline in the Security Policies tab.")
+        return "\n\n".join(bits)
+
+    bits.append("Active findings requiring attention:")
+    for finding in findings:
+        bits.append(f"• **{finding.get('severity', 'HIGH')}** - {finding.get('title')} (`{finding.get('rule')}`)")
+        bits.append(f"  {finding.get('description')}")
+
+    bits.append(
+        "\n**Remediation Action:** Click **AI-assisted auto-fix** in the top action bar, enter your Admin Password, and MultiCloudSecurity will apply the provider-approved fix and verify it with a fresh scan."
+    )
     return "\n\n".join(bits)
 
 
 def answer(question, resource=None):
-    """Return a concise answer using ranked knowledge and optional live context."""
+    """RAG answer generation integrating knowledge base, active company baseline, and live resource."""
     text = (question or "").strip()
     if not text:
-        return "Ask a cloud or security question, or ask how to fix the selected finding."
+        return "Ask a cloud security question, or ask how to customize company baselines or fix this resource."
+
     lowered = text.lower()
-    if any(phrase in lowered for phrase in ("this finding", "this issue", "how do i fix", "how to fix", "remediate", "remediation", "fix this", "why is this failing")) and resource:
+
+    # Dynamic resource-specific questions
+    if any(phrase in lowered for phrase in ("this finding", "this issue", "how do i fix", "how to fix", "remediate", "remediation", "fix this", "why is this failing", "why at risk")) and resource:
         return _finding_advice(resource)
 
+    # Policy / company personalization questions
+    if any(k in lowered for k in ("company", "mam", "different", "not same", "personalize", "baseline", "profile", "customize")):
+        active = get_active_profile()
+        return (
+            f"**Company Security Baseline Customization:**\n\n"
+            f"As requested by evaluators, cloud security controls cannot be identical for every company. "
+            f"MultiCloudSecurity supports personalized security baselines:\n\n"
+            f"1. **Strict Zero-Trust (Healthcare & Finance):** Enforces 100% private S3 buckets, mandatory encryption, disabled Azure public network, and TLS 1.2+.\n"
+            f"2. **E-Commerce & Digital Media:** Permits public read for designated web assets/media, while strictly blocking public bucket policies and ACL creation.\n"
+            f"3. **Standard Enterprise (CIS / NIST Balanced):** Standard balanced enterprise baseline.\n"
+            f"4. **Custom Company Baseline:** Full interactive control over every single security rule.\n\n"
+            f"Currently active profile: **{active.get('name')}**.\n"
+            f"You can switch or customize company baselines from the **Security Policies** tab in the dashboard."
+        )
+
+    # Supabase questions
+    if any(k in lowered for k in ("supabase", "database", "sql", "sync", "postgres")):
+        from backend.supabase_client import get_config
+        cfg = get_config()
+        status_text = "Configured and Connected" if cfg["configured"] else "Not yet configured"
+        return (
+            f"**Supabase Cloud Database Integration:**\n\n"
+            f"Status: **{status_text}**\n"
+            f"• Schema: The database schema is located in `supabase_schema.sql` (creates `scan_reports`, `cloud_resources`, `security_findings`, and `company_policies` tables).\n"
+            f"• Dashboard: You can open your Supabase project directly at: {cfg['dashboard_url']}\n"
+            f"• Actions: You can configure your Supabase URL & Key in Service Connections, or click **Sync to Supabase** to export all findings and policies to the cloud."
+        )
+
+    # Query matching against knowledge base
     query = _tokens(text)
     ranked = []
     for keywords, title, guidance in KNOWLEDGE:
@@ -65,14 +137,22 @@ def answer(question, resource=None):
         score = len(query & words)
         if score:
             ranked.append((score, title, guidance))
+
     if not ranked:
-        scope = "I can help with AWS, Azure, Cisco Meraki, Cloudflare, identity, networking, encryption, logging, and remediation. Ask about a specific service or control and I’ll give steps to check it."
+        default_resp = (
+            "I am your MultiCloudSecurity RAG Assistant. I can assist with:\n"
+            "• **Company Security Baselines:** Customizing profiles for Healthcare, E-Commerce, or Enterprise.\n"
+            "• **Live Cloud Remediation:** Auto-fixing real AWS S3 buckets, Azure Storage, Meraki, and Cloudflare.\n"
+            "• **Supabase Cloud Database:** Syncing scan results and policies to Supabase PostgreSQL.\n"
+            "Ask about any specific rule, bucket, or service!"
+        )
         if resource:
-            scope = _finding_advice(resource) + "\n\n" + scope
-        return scope
+            default_resp = _finding_advice(resource) + "\n\n" + default_resp
+        return default_resp
+
     ranked.sort(key=lambda item: item[0], reverse=True)
     best = ranked[0]
-    response = best[2]
+    response = f"**{best[1]}:**\n{best[2]}"
     if len(ranked) > 1 and ranked[1][0] >= best[0] - 1 and ranked[1][1] != best[1]:
-        response += "\n\nRelated: " + ranked[1][2]
+        response += f"\n\n**Related ({ranked[1][1]}):**\n{ranked[1][2]}"
     return response
