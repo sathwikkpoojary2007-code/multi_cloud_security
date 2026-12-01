@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block content %}
+<div class="prowler-page-head">
+  <div>
+    <div class="prowler-eyebrow"><span class="prowler-live-dot"></span> CLOUD SECURITY ASSESSMENT</div>
+    <h1>Cloud security checks</h1>
+    <p>Run Prowler's read-only configuration checks against a cloud account you already have access to.</p>
+  </div>
+  {% if current_user.role in ['admin','operator'] %}
+  <form id="prowler-scan-form" class="prowler-launch-form">
+    <select name="provider" aria-label="Cloud provider" {% if not prowler_available or prowler_scan_running %}disabled{% endif %}>
+      {% for provider,name in prowler_providers.items() %}<option value="{{ provider }}">{{ name }}</option>{% endfor %}
+    </select>
+    <button class="button primary" type="submit" {% if not prowler_available or prowler_scan_running %}disabled{% endif %}>{{ 'Assessment running…' if prowler_scan_running else 'Run assessment' }}</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if not prowler_available %}
+<section class="prowler-setup card">
+  <div class="prowler-setup-mark">!</div>
+  <div><h2>Prowler CLI is not connected yet</h2>
+    <p>Install it in a separate Python 3.13 environment, then set <code>PROWLER_BIN</code> to <code>.prowler-venv\Scripts\prowler.exe</code> and restart the dashboard.</p>
+    <p class="prowler-setup-command"><code>.\install_prowler.bat</code></p>
+    <p>Give the provider identity read-only permissions for the checks you want. Admins can use <a href="{{ url_for('connections_page') }}">Service Connections</a> for saved AWS, Azure, and Cloudflare credentials. Other providers use their normal SDK or CLI login on this machine; their secrets are not collected by this dashboard.</p>
+    <a class="prowler-doc-link" href="https://github.com/prowler-cloud/prowler" target="_blank" rel="noopener noreferrer">Prowler source and provider setup ↗</a>
+  </div>
+</section>
+{% endif %}
+
+{% if prowler_result %}
+<section class="prowler-kpis" aria-label="Assessment summary">
+  <article class="prowler-kpi"><span>Checks evaluated</span><strong>{{ prowler_result.total }}</strong><small>{{ prowler_result.provider_name }} · {{ prowler_result.completed_at or 'Completed' }}</small></article>
+  <article class="prowler-kpi is-fail"><span>Failed checks</span><strong>{{ prowler_result.counts.FAIL }}</strong><small>Review priority and remediation guidance</small></article>
+  <article class="prowler-kpi is-pass"><span>Passed checks</span><strong>{{ prowler_result.counts.PASS }}</strong><small>Controls that passed this assessment</small></article>
+  <article class="prowler-kpi"><span>Manual review</span><strong>{{ prowler_result.counts.MANUAL }}</strong><small>Checks needing human verification</small></article>
+</section>
+
+<section class="prowler-results card">
+  <div class="prowler-results-head"><div><h2>Assessment findings</h2><p>Results are from scan {{ prowler_result.scan_id[:8] }}.</p></div>
+    <div class="prowler-filters"><input class="field" id="prowler-search" type="search" placeholder="Search checks or resources" aria-label="Search checks or resources"><select class="select" id="prowler-status" aria-label="Filter status"><option value="">All statuses</option><option>FAIL</option><option>PASS</option><option>MANUAL</option><option>MUTED</option></select><select class="select" id="prowler-severity" aria-label="Filter severity"><option value="">All severities</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></div>
+  </div>
+  <div class="table-scroll"><table id="prowler-findings-table"><thead><tr><th>Status</th><th>Severity</th><th>Check</th><th>Resource</th><th>Region</th><th>Service</th><th>Remediation</th></tr></thead><tbody>
+    {% for finding in prowler_result.findings %}
+    <tr data-status="{{ finding.status }}" data-severity="{{ finding.severity }}" data-search="{{ (finding.title ~ ' ' ~ finding.check_id ~ ' ' ~ finding.resource_id ~ ' ' ~ finding.service ~ ' ' ~ finding.description)|lower }}">
+      <td><span class="prowler-status prowler-status-{{ finding.status|lower }}">{{ finding.status or 'UNKNOWN' }}</span></td>
+      <td><span class="prowler-severity prowler-severity-{{ finding.severity|lower }}">{{ finding.severity or '—' }}</span></td>
+      <td class="prowler-check"><strong>{{ finding.title or finding.check_id }}</strong><code>{{ finding.check_id }}</code><small>{{ finding.description }}</small></td>
+      <td class="prowler-resource" title="{{ finding.resource_id }}">{{ finding.resource_name or finding.resource_id or '—' }}<small>{{ finding.resource_type }}</small></td>
+      <td>{{ finding.region or 'Global' }}</td><td>{{ finding.service or '—' }}</td>
+      <td>{% if finding.remediation_url %}<a class="prowler-doc-link" href="{{ finding.remediation_url }}" target="_blank" rel="noopener noreferrer">Guidance ↗</a>{% else %}<span class="muted">{{ finding.remediation or '—' }}</span>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td class="empty" colspan="7">No findings were returned by this assessment.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if prowler_result.truncated %}<p class="prowler-truncated">Showing the first {{ prowler_result.findings|length }} findings. The assessment returned {{ prowler_result.total }} total checks.</p>{% endif %}
+</section>
+{% else %}
+<section class="prowler-empty card"><div class="prowler-empty-icon">✓</div><h2>Run your first provider assessment</h2><p>Choose a provider and run checks against its live configuration. Prowler checks are read-only; resource creation and remediation are not part of this scan.</p><div class="prowler-provider-chips">{% for name in prowler_providers.values() %}<span>{{ name }}</span>{% endfor %}</div></section>
+{% endif %}
+{% endblock %}

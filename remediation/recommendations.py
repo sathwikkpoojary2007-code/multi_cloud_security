@@ -6,7 +6,13 @@ REMEDIATIONS = {
         "remediation_type": "AWS_S3_BLOCK_PUBLIC_ACCESS",
         "title": "Enable all four S3 Block Public Access controls",
         "supported": True,
-        "impact": "Blocks public ACL and bucket-policy access at this bucket.",
+        "impact": "Blocks public ACL and bucket-policy access at this bucket to prevent unauthorized data exposure.",
+    },
+    "AWS-S3-002": {
+        "remediation_type": "AWS_S3_ENABLE_ENCRYPTION",
+        "title": "Enable default server-side AES256 encryption",
+        "supported": True,
+        "impact": "Configures SSE-S3 AES-256 encryption by default on all newly uploaded objects.",
     },
     "AZURE-STORAGE-001": {
         "remediation_type": "AZURE_STORAGE_HARDEN",

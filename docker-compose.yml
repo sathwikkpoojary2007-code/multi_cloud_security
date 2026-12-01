@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  multicloudsecurity:
+    build: .
+    container_name: multicloudsecurity
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - MCS_HOST=0.0.0.0
+      - MCS_PORT=8000
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY:-multicloudsecurity-production-secret-key-2026}

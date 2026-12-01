@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="MultiCloudSecurity — Unified Cloud Security Assessment, Compliance Benchmarking, Risk Scoring, and Automated Remediation across AWS, Azure, Cisco, and Cloudflare.">
+  <title>MultiCloudSecurity · Unified Cloud Security &amp; Compliance</title>
+  <script src="{{ url_for('static', filename='landing.js', v='20261201-multicloud') }}" defer></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #060911;
+      --surface: #0b111e;
+      --card: rgba(13, 20, 35, 0.78);
+      --card-hover: rgba(18, 28, 48, 0.9);
+      --foreground: #f8fafc;
+      --muted-foreground: #94a3b8;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(56, 189, 248, 0.35);
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent-cyan: #38bdf8;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #fb7185;
+      --radius: 0.625rem;
+      --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body.landing-page {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle architectural grid & ambient glow */
+    .landing-grid-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.35;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(ellipse at 50% 25%, #000 15%, transparent 78%);
+    }
+
+    .landing-glow {
+      position: fixed;
+      z-index: 0;
+      pointer-events: none;
+      width: 720px;
+      height: 720px;
+      top: -120px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(37, 99, 235, 0.18), rgba(56, 189, 248, 0.06) 45%, transparent 70%);
+      transition: background 0.5s ease;
+    }
+
+    .landing-glow.is-alert {
+      background: radial-gradient(circle, rgba(251, 113, 133, 0.16), rgba(37, 99, 235, 0.08) 48%, transparent 72%);
+    }
+
+    .page-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 24px 72px;
+    }
+
+    /* Top Navigation Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(6, 9, 17, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--foreground);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.28), rgba(56, 189, 248, 0.18));
+      border: 1px solid var(--border-strong);
+      color: var(--accent-cyan);
+      font-size: 16px;
+    }
+
+    .brand span > span { color: var(--muted-foreground); font-weight: 500; }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links a {
+      color: var(--muted-foreground);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--foreground); }
+
+    /* shadcn-inspired buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: calc(var(--radius) - 2px);
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      padding: 9px 16px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: rgba(96, 165, 250, 0.4);
+      box-shadow: 0 6px 24px rgba(37, 99, 235, 0.3);
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(37, 99, 235, 0.4);
+    }
+
+    .btn-lg {
+      padding: 12px 22px;
+      font-size: 14.5px;
+      border-radius: var(--radius);
+    }
+
+    .btn-outline {
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--foreground);
+      border-color: var(--border);
+    }
+
+    .btn-outline:hover {
+      background: rgba(30, 41, 59, 0.85);
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+
+    /* Hero Grid */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 36px;
+      align-items: center;
+      padding: 56px 0 48px;
+    }
+
+    .preview-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(11, 18, 32, 0.85);
+      color: #bae6fd;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      margin-bottom: 20px;
+    }
+
+    .landing-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+
+    .landing-dot.is-alert {
+      background: var(--accent-rose);
+      box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.2);
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: clamp(38px, 5vw, 62px);
+      line-height: 1.04;
+      letter-spacing: -0.04em;
+      font-weight: 700;
+      background: linear-gradient(180deg, #ffffff 30%, #93c5fd 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-subtitle {
+      margin: 18px 0 0;
+      max-width: 580px;
+      color: var(--muted-foreground);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    .provider-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 26px;
+    }
+
+    .provider-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(13, 20, 35, 0.72);
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .provider-pill i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      display: inline-block;
+    }
+
+    /* Live Interactive Security Monitor */
+    .landing-monitor {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: calc(var(--radius) + 4px);
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(16px);
+    }
+
+    .landing-monitor-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 14, 26, 0.85);
+    }
+
+    .landing-monitor-head strong { font-size: 13px; color: var(--foreground); }
+    .landing-monitor-head time { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted-foreground); }
+
+    .landing-demo-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      padding: 3px 7px;
+      border-radius: 4px;
+      color: #93c5fd;
+      background: rgba(37, 99, 235, 0.16);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .landing-clouds {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .landing-cloud {
+      padding: 10px 8px;
+      text-align: center;
+      border-right: 1px solid var(--border);
+      transition: background 0.25s ease;
+    }
+
+    .landing-cloud:last-child { border-right: none; }
+    .landing-cloud b { display: block; font-size: 12px; color: #e2e8f0; }
+    .landing-cloud small { font-family: var(--font-mono); font-size: 10px; color: #64748b; }
+    .landing-cloud.is-active { background: rgba(251, 113, 133, 0.14); }
+    .landing-cloud.is-active small { color: #fda4af; }
+
+    .landing-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .landing-stats > div {
+      padding: 10px 16px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .landing-stats > div:first-child { border-right: 1px solid var(--border); }
+    .landing-stats span { font-size: 12px; color: var(--muted-foreground); }
+    .landing-stats strong { font-family: var(--font-mono); font-size: 16px; color: var(--foreground); }
+
+    .landing-feed {
+      padding: 12px;
+      min-height: 250px;
+      max-height: 290px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .landing-empty-feed {
+      color: var(--muted-foreground);
+      font-size: 12.5px;
+      text-align: center;
+      padding: 40px 12px;
+    }
+
+    .landing-event {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.72);
+      transition: all 0.25s ease;
+    }
+
+    .landing-event.is-risk {
+      border-color: rgba(251, 113, 133, 0.45);
+      background: rgba(45, 16, 26, 0.55);
+    }
+
+    .landing-event.is-review {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(41, 31, 14, 0.5);
+    }
+
+    .landing-event-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .landing-event-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #cbd5e1;
+    }
+
+    .landing-event.is-risk .landing-event-badge { color: #fda4af; }
+    .landing-event.is-review .landing-event-badge { color: #fcd34d; }
+    .landing-event-time { font-family: var(--font-mono); font-size: 10.5px; color: #64748b; }
+    .landing-event-title { display: block; font-size: 12.5px; color: var(--foreground); }
+    .landing-event-meta { font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); margin-top: 2px; }
+    .landing-event-action { font-size: 11.5px; color: #cbd5e1; margin-top: 5px; }
+
+    .landing-progress {
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      margin-top: 7px;
+      overflow: hidden;
+    }
+
+    .landing-progress i {
+      display: block;
+      height: 100%;
+      width: 65%;
+      background: var(--accent-cyan);
+      transition: width 0.4s ease, background 0.3s ease;
+    }
+
+    .landing-event.is-review .landing-progress i {
+      width: 100%;
+      background: var(--accent-amber);
+    }
+
+    .landing-monitor-foot {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #64748b;
+      background: rgba(9, 14, 26, 0.7);
+    }
+
+    /* Sections */
+    .section {
+      padding: 44px 0 12px;
+      border-top: 1px solid var(--border);
+      margin-top: 24px;
+    }
+
+    .section-header {
+      margin-bottom: 24px;
+    }
+
+    .section-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 30px);
+      letter-spacing: -0.025em;
+      font-weight: 700;
+    }
+
+    .section-desc {
+      margin: 8px 0 0;
+      color: var(--muted-foreground);
+      max-width: 680px;
+      font-size: 14.5px;
+    }
+
+    .card-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: var(--card-hover);
+      transform: translateY(-2px);
+    }
+
+    .card-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      color: #93c5fd;
+      background: rgba(37, 99, 235, 0.12);
+      margin-bottom: 12px;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted-foreground);
+      line-height: 1.55;
+    }
+
+    .card ul {
+      margin: 12px 0 0;
+      padding-left: 16px;
+      color: #cbd5e1;
+      font-size: 12.5px;
+    }
+
+    .card li + li { margin-top: 4px; }
+
+    /* Pipeline Steps */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent-cyan);
+      margin-bottom: 6px;
+    }
+
+    /* Bottom CTA Banner */
+    .cta-banner {
+      margin-top: 48px;
+      padding: 32px;
+      border-radius: calc(var(--radius) + 4px);
+      border: 1px solid var(--border-strong);
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 58, 138, 0.28));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .cta-banner h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; }
+    .cta-banner p { margin: 0; color: var(--muted-foreground); font-size: 14px; }
+
+    .site-footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #64748b;
+    }
+
+    @media (max-width: 1024px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .card-grid-4, .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .card-grid-3 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .nav-links { display: none; }
+      .card-grid-4, .pipeline { grid-template-columns: 1fr; }
+      .landing-clouds { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body class="landing-page">
+  <div class="landing-grid-bg" aria-hidden="true"></div>
+  <div class="landing-glow" id="landing-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="MultiCloudSecurity home">
+        <span class="brand-mark" aria-hidden="true">◈</span>
+        <span>MultiCloud<span>Security</span></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#providers">Providers</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#compliance">Compliance</a>
+      </nav>
+
+      <a class="btn btn-primary" href="{{ login_url }}">
+        {{ 'Open Security Workspace' if signed_in else 'Login to Dashboard' }}
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <section class="hero-grid">
+      <div>
+        <div class="preview-pill" role="status" aria-live="polite">
+          <span class="landing-dot" id="landing-dot"></span>
+          <span id="landing-status">Unified CSPM · Interactive preview</span>
+        </div>
+
+        <h1 class="hero-title">One unified view<br>across every cloud &amp; edge.</h1>
+
+        <p class="hero-subtitle">
+          MultiCloudSecurity normalizes configurations from <strong>AWS</strong>, <strong>Microsoft Azure</strong>,
+          <strong>Cisco</strong>, and <strong>Cloudflare</strong> into a single security model — evaluating compliance,
+          scoring contextual risk, and verifying automated remediations.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="{{ login_url }}">
+            {{ 'Open Security Workspace' if signed_in else 'Login to Dashboard' }}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+          </a>
+          <a class="btn btn-outline btn-lg" href="#workflow">Explore Architecture</a>
+        </div>
+
+        <div class="provider-pills" aria-label="Supported environments">
+          <span class="provider-pill"><i></i>Amazon Web Services</span>
+          <span class="provider-pill"><i></i>Microsoft Azure</span>
+          <span class="provider-pill"><i></i>Cisco NSO / Meraki</span>
+          <span class="provider-pill"><i></i>Cloudflare Edge</span>
+        </div>
+      </div>
+
+      <aside class="landing-monitor" aria-label="Simulated multi-cloud security activity">
+        <div class="landing-monitor-head">
+          <strong>Live Assessment Stream</strong>
+          <span class="landing-demo-label">DEMO PREVIEW</span>
+          <time id="landing-clock">--:--:--</time>
+        </div>
+
+        <div class="landing-clouds">
+          <div class="landing-cloud" data-cloud="AWS"><b>AWS</b><small>S3 / IAM</small></div>
+          <div class="landing-cloud" data-cloud="Azure"><b>Azure</b><small>BLOB / NSG</small></div>
+          <div class="landing-cloud" data-cloud="Cisco"><b>Cisco</b><small>NSO / ACL</small></div>
+          <div class="landing-cloud" data-cloud="Cloudflare"><b>Cloudflare</b><small>WAF / SSL</small></div>
+        </div>
+
+        <div class="landing-stats">
+          <div><span>Sample findings</span><strong id="landing-detected">0</strong></div>
+          <div><span>Review prompts</span><strong id="landing-review">0</strong></div>
+        </div>
+
+        <div class="landing-feed" id="landing-feed" aria-live="polite" aria-relevant="additions text">
+          <div class="landing-empty-feed">Simulated security events will appear here.</div>
+        </div>
+
+        <div class="landing-monitor-foot">
+          <span>Simulated events only</span>
+          <span>Live scan requires sign-in</span>
+        </div>
+      </aside>
+    </section>
+
+    <section class="section" id="providers">
+      <div class="section-header">
+        <div class="section-eyebrow">Multi-Environment Connectors</div>
+        <h2 class="section-title">Four environments, one canonical schema</h2>
+        <p class="section-desc">
+          Provider collectors ingest native configurations and convert them into a common internal resource model so every rule, risk score, and benchmark runs consistently.
+        </p>
+      </div>
+
+      <div class="card-grid-4">
+        <article class="card">
+          <span class="card-tag">AWS</span>
+          <h3>Amazon Web Services</h3>
+          <p>Evaluates object storage, identity policies, and network exposure across AWS accounts.</p>
+          <ul>
+            <li>S3 Block Public Access checks</li>
+            <li>Server-side encryption validation</li>
+            <li>Automated S3 remediation &amp; verify</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card-tag">AZURE</span>
+          <h3>Microsoft Azure</h3>
+          <p>Assesses Azure Resource Manager configurations for storage, network rules, and transport security.</p>
+          <ul>
+            <li>Blob public access &amp; HTTPS enforcement</li>
+            <li>NSG ingress exposure analysis</li>
+            <li>Key Vault &amp; RBAC posture checks</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card-tag">CISCO</span>
+          <h3>Cisco Infrastructure</h3>
+          <p>Integrates network orchestration and perimeter controls via Cisco NSO and Meraki connectors.</p>
+          <ul>
+            <li>Ingress ACL &amp; port hardening</li>
+            <li>Cisco NSO RESTCONF baseline checks</li>
+            <li>Device &amp; VLAN segmentation posture</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card-tag">CLOUDFLARE</span>
+          <h3>Cloudflare Edge</h3>
+          <p>Monitors edge DNS, WAF rulesets, and origin encryption modes across your protected zones.</p>
+          <ul>
+            <li>Strict SSL/TLS mode verification</li>
+            <li>DNSSEC &amp; WAF policy posture</li>
+            <li>Edge-to-origin exposure checks</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="workflow">
+      <div class="section-header">
+        <div class="section-eyebrow">Closed-Loop Pipeline</div>
+        <h2 class="section-title">Detect, score, remediate, and verify</h2>
+        <p class="section-desc">
+          Built to close the gap between alert generation and verified resolution.
+        </p>
+      </div>
+
+      <div class="pipeline">
+        <article class="card">
+          <div class="step-num">01 · COLLECT &amp; NORMALIZE</div>
+          <h3>Canonical Resource Model</h3>
+          <p>Maps AWS, Azure, Cisco, and Cloudflare payloads into unified attributes for exposure, encryption, and access control.</p>
+        </article>
+        <article class="card">
+          <div class="step-num">02 · ASSESS &amp; SCORE</div>
+          <h3>Rules &amp; Risk Engine</h3>
+          <p>Generates findings with severity and prioritizes them using exposure multipliers and asset criticality.</p>
+        </article>
+        <article class="card">
+          <div class="step-num">03 · BENCHMARK</div>
+          <h3>Compliance Mapping</h3>
+          <p>Evaluates applicable controls across CIS Benchmarks, NIST SP 800-53, and ISO/IEC 27001 with clear pass/fail status.</p>
+        </article>
+        <article class="card">
+          <div class="step-num">04 · REMEDIATE &amp; VERIFY</div>
+          <h3>Closed-Loop Verification</h3>
+          <p>Applies supported fixes—such as enabling AWS S3 Block Public Access—and immediately re-scans to confirm compliance.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="compliance">
+      <div class="section-header">
+        <div class="section-eyebrow">Standards &amp; Governance</div>
+        <h2 class="section-title">Structured compliance benchmarking</h2>
+      </div>
+
+      <div class="card-grid-3">
+        <article class="card">
+          <span class="card-tag">CIS BENCHMARKS</span>
+          <h3>Configuration Hardening</h3>
+          <p>Maps cloud storage, IAM, and network rules to CIS security recommendations with explicit pass, fail, or unevaluated reporting.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">NIST &amp; ISO/IEC 27001</span>
+          <h3>Enterprise Control Coverage</h3>
+          <p>Aligns technical findings with NIST cybersecurity guidance and ISO/IEC 27001 cryptographic and network security controls.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">CISCO NSO</span>
+          <h3>Model-Driven Network Compliance</h3>
+          <p>Uses Cisco Network Services Orchestrator (NSO) to audit and enforce standardized network security baselines across infrastructure.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="cta-banner">
+      <div>
+        <h2>Ready to inspect your multi-cloud posture?</h2>
+        <p>Sign in to access live scans, risk analysis, compliance reports, and approved remediation workflows.</p>
+      </div>
+      <a class="btn btn-primary btn-lg" href="{{ login_url }}">
+        {{ 'Open Security Workspace' if signed_in else 'Login to Dashboard' }}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </a>
+    </section>
+
+    <footer class="site-footer">
+      <span>MultiCloudSecurity · Unified Cloud &amp; Network Security Framework</span>
+      <span>Detect · Fix · Verify · Secure</span>
+    </footer>
+  </div>
+</body>
+</html>

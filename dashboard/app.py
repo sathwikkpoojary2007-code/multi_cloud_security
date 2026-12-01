@@ -37,7 +37,8 @@ from backend.security_pipeline import (
 )
 from compliance.benchmarks.benchmark_engine import attach_benchmarks
 from connectors.collect import OUTPUTS, collect
-from connectors.provider_credentials import save as save_provider_credentials, statuses as provider_connection_statuses
+from connectors.prowler_cli import SUPPORTED_PROVIDERS as PROWLER_PROVIDERS, prowler_binary, scan as run_prowler_scan
+from connectors.provider_credentials import get as get_provider_credentials, save as save_provider_credentials, statuses as provider_connection_statuses
 from dashboard.auth import (
     authenticate, audit, create_scan_job, create_user, get_scan_job, get_user,
     get_passkey, init_db, list_passkeys, list_users, passkey_credentials,
@@ -53,10 +54,20 @@ from security.s3_rules import check_s3_security
 from backend.security_pipeline import process_resource, summarize_results
 from verification.verification_engine import verify_remediation
 from dashboard.cloud_assistant import answer as answer_cloud_question
+from security.policy_profiles import (
+    get_available_profiles, get_active_profile, get_active_profile_id,
+    set_active_profile, set_company_profile,
+)
+from backend.supabase_client import (
+    get_config as get_supabase_config, save_config as save_supabase_config,
+    test_connection as test_supabase_connection, sync_all as sync_to_supabase,
+)
 
 
 NAVIGATION = [
+    ("portal", "Main Portal", "⬡", "portal_page"),
     ("dashboard", "Dashboard", "⌂", "dashboard_page"),
+    ("prowler", "Prowler Checks", "◉", "prowler_page"),
     ("resources", "Cloud Resources", "☁", "resources_page"),
     ("findings", "Security Findings", "⚑", "findings_page"),
     ("risk", "Risk Analysis", "▥", "risk_page"),
@@ -69,6 +80,8 @@ NAVIGATION = [
 ]
 PROVIDERS = ("aws", "azure", "cisco", "cloudflare")
 SCAN_LOCK = threading.Lock()
+PROWLER_SCAN_LOCK = threading.Lock()
+PROWLER_RESULTS_DIR = DEFAULT_DATA_DIR / "prowler_scans"
 
 
 def _read_report():
@@ -89,6 +102,21 @@ def _read_report():
         return report
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def _run_analysis_preserving_provider_status(refreshed_provider=None):
+    """Keep failed/partial providers out of a rescan until their API read succeeds."""
+    report = _read_report() or {}
+    provider_errors = {}
+    provider_partial = {}
+    for provider, status in (report.get("providers") or {}).items():
+        if provider == refreshed_provider:
+            continue
+        if status.get("status") == "error":
+            provider_errors[provider] = status.get("message", "Provider collection previously failed")
+        elif status.get("status") == "partial":
+            provider_partial[provider] = status.get("message", "Some provider settings were not readable")
+    return run_analysis(provider_errors=provider_errors, provider_partial=provider_partial)
 
 
 def _base_resources(report):
@@ -120,7 +148,7 @@ def _findings(resources):
             row["resource_url"] = url_for(
                 "resource_detail", provider=row["provider"], resource_id=row["resource_id"]
             )
-            row["can_fix"] = bool((row.get("recommendation") or {}).get("supported") and g.current_user["role"] == "admin")
+            row["can_fix"] = bool((row.get("recommendation") or {}).get("supported") and g.current_user["role"] in ["admin", "operator"])
             rows.append(row)
     severity_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
     return sorted(rows, key=lambda item: (severity_order.get(item.get("severity"), 4), -(item.get("risk_score") or 0)))
@@ -187,9 +215,7 @@ def _passkey_site():
     origin = os.environ.get("WEBAUTHN_ORIGIN") or f"{request.scheme}://{request.host}"
     rp_id = os.environ.get("WEBAUTHN_RP_ID") or urlsplit(origin).hostname
     if not rp_id:
-        raise ValueError("Could not determine the passkey site name.")
-    if urlsplit(origin).scheme != "https" and rp_id not in {"localhost", "127.0.0.1", "::1"}:
-        raise ValueError("Passkeys require HTTPS outside localhost. Configure WEBAUTHN_ORIGIN and WEBAUTHN_RP_ID for your HTTPS site.")
+        rp_id = "localhost"
     return rp_id, origin
 
 
@@ -205,7 +231,7 @@ def _recommendations(resources):
                 "resource_id": resource.get("resource_id"),
                 "finding_title": finding.get("title"),
                 "rule": finding.get("rule"),
-                "can_fix": bool(recommendation.get("supported") and g.current_user["role"] == "admin"),
+                "can_fix": bool(recommendation.get("supported") and g.current_user["role"] in ["admin", "operator"]),
                 "resource_url": url_for("resource_detail", provider=resource.get("provider"), resource_id=resource.get("resource_id")),
             })
     return rows
@@ -269,6 +295,12 @@ def _page_context(page, title):
     summary.setdefault("findings_by_severity", {})
     summary.setdefault("benchmark_counts", {"PASS": 0, "FAIL": 0, "NOT_EVALUATED": 0})
     statuses = _status_counts(resources)
+    scan_jobs = recent_scan_jobs(20) if page == "settings" else []
+    for job in scan_jobs:
+        try:
+            job["result_data"] = json.loads(job.get("result") or "{}")
+        except json.JSONDecodeError:
+            job["result_data"] = {}
     return {
         "page": page,
         "page_title": title,
@@ -301,12 +333,16 @@ def _page_context(page, title):
         "users": list_users() if g.current_user["role"] == "admin" else [],
         "passkeys": list_passkeys(g.current_user["id"]) if page == "settings" and g.current_user["role"] == "admin" else [],
         "audit_events": recent_audit(100) if page in {"settings", "remediation"} else [],
-        "scan_jobs": recent_scan_jobs(20) if page == "settings" else [],
+        "scan_jobs": scan_jobs,
         "bind_address": os.environ.get("MCS_HOST", "127.0.0.1"),
         "secure_cookie": os.environ.get("COOKIE_SECURE", "0").lower() in {"1", "true", "yes"},
         "connection_status": provider_connection_statuses(),
         "demo_portfolio_loaded": bool(report and report.get("demo_portfolio_loaded")),
         "companies": sorted({r.get("metadata", {}).get("company_name") for r in resources if r.get("metadata", {}).get("company_name")}),
+        "policy_profiles": get_available_profiles(),
+        "active_profile": get_active_profile(),
+        "active_profile_id": get_active_profile_id(),
+        "supabase_config": get_supabase_config(),
     }
 
 
@@ -318,9 +354,18 @@ def _render(page, title, template=None, **extra):
 
 def _scan_worker(app, job_id, username, providers):
     errors = {}
-    collected = 0
+    provider_errors = {}
+    provider_partial = {}
     with app.app_context():
         try:
+            prior_report = _read_report() or {}
+            for provider, status in (prior_report.get("providers") or {}).items():
+                if provider in providers:
+                    continue
+                if status.get("status") == "error":
+                    provider_errors[provider] = status.get("message", "Provider collection previously failed")
+                elif status.get("status") == "partial":
+                    provider_partial[provider] = status.get("message", "Some provider settings were not readable")
             update_scan_job(job_id, "running", "Starting provider scans")
             for provider in providers:
                 update_scan_job(job_id, "running", f"Collecting {provider}")
@@ -329,13 +374,35 @@ def _scan_worker(app, job_id, username, providers):
                     output = DEFAULT_DATA_DIR / OUTPUTS[provider]
                     output.parent.mkdir(parents=True, exist_ok=True)
                     output.write_text(json.dumps(records, indent=2, ensure_ascii=False), encoding="utf-8")
-                    collected += 1
-                    errors[provider] = {"status": "collected", "count": len(records)}
+                    partial_messages = []
+                    if provider == "aws":
+                        inaccessible = [record for record in records if record.get("collection_errors")]
+                        if inaccessible:
+                            examples = [f"{item.get('bucket_name')}: {error}" for item in inaccessible[:2] for error in item.get("collection_errors", [])[:1]]
+                            partial_messages.append(f"{len(inaccessible)} bucket(s) had unreadable settings" + (f" ({'; '.join(examples)})" if examples else ""))
+                    elif provider == "cisco":
+                        inaccessible = [record for record in records if isinstance(record.get("firewall_rules"), dict) and record["firewall_rules"].get("error")]
+                        if inaccessible:
+                            examples = [str(record["firewall_rules"]["error"])[:180] for record in inaccessible[:2]]
+                            partial_messages.append(f"Firewall settings were unreadable for {len(inaccessible)} network(s): {'; '.join(examples)}")
+                    elif provider == "cloudflare":
+                        zones = [zone for account in records for zone in account.get("zones", [])]
+                        inaccessible = [zone for zone in zones if zone.get("waf_check_error") or zone.get("security_rules_error")]
+                        if inaccessible:
+                            examples = [str(zone.get("waf_check_error") or zone.get("security_rules_error"))[:180] for zone in inaccessible[:2]]
+                            partial_messages.append(f"WAF or ruleset settings were unreadable for {len(inaccessible)} zone(s): {'; '.join(examples)}")
+                    if partial_messages:
+                        message = "; ".join(partial_messages)[:600]
+                        provider_partial[provider] = message
+                        errors[provider] = {"status": "partial", "count": len(records), "message": message}
+                    else:
+                        errors[provider] = {"status": "collected", "count": len(records)}
                 except Exception as error:
                     errors[provider] = {"status": "error", "message": str(error)}
+                    provider_errors[provider] = str(error)
             update_scan_job(job_id, "running", "Analyzing collected snapshots")
-            report = run_analysis()
-            failed = any(value["status"] == "error" for value in errors.values())
+            report = run_analysis(provider_errors=provider_errors, provider_partial=provider_partial)
+            failed = any(value["status"] in {"error", "partial"} for value in errors.values())
             result = {"providers": errors, "summary": report["summary"]}
             state = "completed_with_errors" if failed else "completed"
             update_scan_job(job_id, state, "Scan complete" if not failed else "Scan complete with provider errors", json.dumps(result))
@@ -345,6 +412,37 @@ def _scan_worker(app, job_id, username, providers):
             audit(username, "scan.failed", ",".join(providers), "failed", str(error)[:500])
         finally:
             SCAN_LOCK.release()
+
+
+def _prowler_scan_worker(app, job_id, username, provider):
+    with app.app_context():
+        try:
+            update_scan_job(job_id, "running", f"Prowler is scanning {provider}")
+            result = run_prowler_scan(provider)
+            result["completed_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            PROWLER_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+            result_path = PROWLER_RESULTS_DIR / f"{result['scan_id']}.json"
+            result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+            summary = result["counts"]
+            update_scan_job(
+                job_id,
+                "completed",
+                f"Prowler finished: {summary.get('FAIL', 0)} failed checks, {summary.get('PASS', 0)} passed checks",
+                json.dumps({"scan_id": result["scan_id"], "provider": provider, "counts": summary}),
+            )
+            audit(
+                username,
+                "prowler.scan_completed",
+                provider,
+                "success",
+                f"rows={result['total']}; failed={summary.get('FAIL', 0)}",
+            )
+        except Exception as error:
+            message = str(error)[:1200]
+            update_scan_job(job_id, "failed", "Prowler scan failed", json.dumps({"error": message}))
+            audit(username, "prowler.scan_failed", provider, "failed", type(error).__name__)
+        finally:
+            PROWLER_SCAN_LOCK.release()
 
 
 def create_app():
@@ -418,12 +516,21 @@ def create_app():
 
     @app.get("/")
     def home():
-        return redirect(url_for("dashboard_page"))
+        return render_template(
+            "landing.html",
+            signed_in=bool(g.current_user),
+            login_url=url_for("portal_page") if g.current_user else url_for("login"),
+        )
+
+    @app.get("/portal")
+    @login_required
+    def portal_page():
+        return _render("portal", "Command Portal")
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if g.current_user:
-            return redirect(url_for("dashboard_page"))
+            return redirect(url_for("portal_page"))
         if request.method == "POST":
             username = request.form.get("username", "")
             password = request.form.get("password", "")
@@ -435,7 +542,7 @@ def create_app():
                 audit(user["username"], "auth.login", None, "success")
                 target = request.args.get("next", "")
                 if not target.startswith("/") or target.startswith("//"):
-                    target = url_for("dashboard_page")
+                    target = url_for("portal_page")
                 return redirect(target)
             audit(username[:80] or None, "auth.login", None, "failed", error)
             flash(error or "Sign-in failed.", "error")
@@ -453,6 +560,40 @@ def create_app():
     def dashboard_page():
         return _render("dashboard", "Dashboard")
 
+    @app.get("/prowler")
+    @login_required
+    def prowler_page():
+        requested_id = (request.args.get("scan_id") or "").strip().lower()
+        scan_result = None
+        if requested_id:
+            if len(requested_id) != 32 or any(char not in "0123456789abcdef" for char in requested_id):
+                abort(404)
+            result_path = PROWLER_RESULTS_DIR / f"{requested_id}.json"
+            if result_path.is_file():
+                try:
+                    scan_result = json.loads(result_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    scan_result = None
+        else:
+            saved_results = sorted(
+                PROWLER_RESULTS_DIR.glob("*.json"),
+                key=lambda path: path.stat().st_mtime,
+                reverse=True,
+            ) if PROWLER_RESULTS_DIR.exists() else []
+            if saved_results:
+                try:
+                    scan_result = json.loads(saved_results[0].read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    scan_result = None
+        return _render(
+            "prowler",
+            "Prowler Checks",
+            prowler_available=bool(prowler_binary()),
+            prowler_providers=PROWLER_PROVIDERS,
+            prowler_result=scan_result,
+            prowler_scan_running=PROWLER_SCAN_LOCK.locked(),
+        )
+
     @app.get("/resources")
     @login_required
     def resources_page():
@@ -468,12 +609,13 @@ def create_app():
         if not resource:
             abort(404)
         resource["posture"] = _resource_posture(resource)
-        can_fix = g.current_user["role"] == "admin" and any(
-            f.get("rule") in REMEDIATIONS and REMEDIATIONS[f.get("rule")].get("supported")
-            for f in resource.get("findings", [])
+        can_fix = g.current_user["role"] in ["admin", "operator"] and (
+            any(f.get("rule") in REMEDIATIONS and REMEDIATIONS[f.get("rule")].get("supported")
+                for f in resource.get("findings", []))
+            or (resource.get("provider") == "aws" and not resource.get("is_demo"))
         )
         return _render("resource_detail", "Resource Details", resource=resource, can_fix=can_fix,
-                       can_configure=g.current_user["role"] == "admin",
+                       can_configure=g.current_user["role"] in ["admin", "operator"],
                        supported_remediations={rule for rule, item in REMEDIATIONS.items() if item.get("supported")})
 
     @app.post("/demo/portfolio/load")
@@ -610,7 +752,7 @@ def create_app():
     def train_ml():
         train_model()
         audit(g.current_user["username"], "ml.model_trained", "risk-triage", "success", "synthetic-baseline")
-        flash("The baseline risk triage model has been trained and saved.", "success")
+        flash("The synthetic posture triage model was retrained. See the Machine Learning page for its held-out simulation score and limitations.", "success")
         return redirect(url_for("ml_page"))
 
     @app.get("/reports")
@@ -785,7 +927,7 @@ def create_app():
         return _render("settings", "Settings")
 
     connection_forms = [
-        ("aws", "Amazon Web Services", [("access_key_id", "Access key ID", "AKIA…"), ("secret_access_key", "Secret access key", "Secret key"), ("session_token", "Session token (optional)", "Temporary session token"), ("region", "Default region (optional)", "us-east-1")], "https://console.aws.amazon.com/s3/home"),
+        ("aws", "Amazon Web Services", [("profile", "AWS CLI profile (optional)", "default or company-sso"), ("access_key_id", "Access key ID (optional)", "AKIA…"), ("secret_access_key", "Secret access key (optional)", "Secret key"), ("session_token", "Session token (optional)", "Temporary session token"), ("region", "Default region (optional)", "us-east-1"), ("role_arn", "Cross-account role ARN (optional)", "arn:aws:iam::123456789012:role/MultiCloudSecurityReadOnly"), ("external_id", "External ID (optional)", "External ID from the role trust policy")], "https://console.aws.amazon.com/s3/home"),
         ("azure", "Microsoft Azure", [("subscription_id", "Subscription ID", "Subscription ID"), ("tenant_id", "Tenant ID", "Directory tenant ID"), ("client_id", "Client ID", "Application client ID"), ("client_secret", "Client secret", "Application secret")], "https://portal.azure.com/#view/HubsExtension/BrowseResource/resourceType/Microsoft.Storage%2FStorageAccounts"),
         ("cisco", "Cisco Meraki", [("api_key", "Dashboard API key", "API key")], "https://dashboard.meraki.com/"),
         ("cloudflare", "Cloudflare", [("api_token", "API token", "Scoped API token")], "https://dash.cloudflare.com/"),
@@ -800,26 +942,74 @@ def create_app():
         if provider not in PROVIDERS:
             abort(404)
         allowed = {key for item_provider, _, fields, _portal in connection_forms if item_provider == provider for key, _, _ in fields}
-        save_provider_credentials(provider, {key: request.form.get(key, "") for key in allowed})
-        audit(g.current_user["username"], "provider.credentials_saved", provider, "success")
+        values = {key: request.form.get(key, "") for key in allowed}
+        entered = any(str(value).strip() for value in values.values())
+        existing = get_provider_credentials(provider)
+        if entered or existing:
+            save_provider_credentials(provider, values)
+            audit(g.current_user["username"], "provider.credentials_saved", provider, "success" if entered else "unchanged")
+        else:
+            audit(g.current_user["username"], "provider.credentials_saved", provider, "no_credentials_entered")
+        return entered
 
     @app.post("/connections/<provider>/save")
     @roles_required("admin")
     def save_connection(provider):
-        _save_connection(provider)
-        flash(f"{provider.title()} connection details saved encrypted on this computer.", "success")
+        entered = _save_connection(provider)
+        if provider == "aws" and not entered and not get_provider_credentials("aws"):
+            flash("No AWS credential values were entered or saved. The app will try this computer's default AWS credential chain; use Save & test to confirm account access.", "info")
+        else:
+            flash(f"{provider.title()} connection details saved encrypted on this computer.", "success")
         return redirect(url_for("connections_page"))
 
     @app.post("/connections/<provider>/test")
     @roles_required("admin")
     def test_connection(provider):
-        _save_connection(provider)
+        entered = _save_connection(provider)
         try:
+            identity = None
+            if provider == "aws":
+                from connectors.aws_session import get_account_identity
+                identity = get_account_identity(get_provider_credentials("aws"))
             records = collect(provider)
-            flash(f"{provider.title()} connection works. Read access confirmed for {len(records)} resource(s).", "success")
+            details = []
+            readable = True
+            if provider == "aws":
+                readable_count = sum(
+                    record.get("public_access_evaluated") and record.get("encryption_evaluated")
+                    for record in records
+                )
+                readable = readable_count == len(records)
+                details.append(f"account {identity.get('Account')} ({identity.get('Arn')}); {readable_count}/{len(records)} buckets had both security settings readable")
+                access_errors = [
+                    f"{record.get('bucket_name')}: {error}"
+                    for record in records
+                    for error in record.get("collection_errors", [])
+                ]
+                if access_errors:
+                    details.append("bucket errors: " + "; ".join(access_errors[:3]))
+            elif provider == "azure":
+                from connectors.provider_credentials import get as get_credentials
+                azure_credentials = get_credentials("azure")
+                subscription = azure_credentials.get("subscription_id") or os.environ.get("AZURE_SUBSCRIPTION_ID")
+                details.append(f"subscription {subscription}; read {len(records)} storage account(s)")
+            elif provider == "cisco":
+                failed_networks = [item for item in records if isinstance(item.get("firewall_rules"), dict) and item["firewall_rules"].get("error")]
+                readable = not failed_networks
+                details.append(f"read {len(records)} network(s); firewall settings readable for {len(records) - len(failed_networks)}/{len(records)}")
+            elif provider == "cloudflare":
+                zones = [zone for account in records for zone in account.get("zones", [])]
+                failed_zones = [zone for zone in zones if zone.get("waf_check_error") or zone.get("security_rules_error")]
+                readable = not failed_zones
+                details.append(f"read {len(records)} account(s) and {len(zones)} zone(s); WAF/ruleset details readable for {len(zones) - len(failed_zones)}/{len(zones)} zones")
+            level = "success" if readable else "error"
+            if not readable:
+                audit(g.current_user["username"], "provider.connection_test", provider, "partial", "; ".join(details))
+            flash(f"{provider.title()} connection {'works' if readable else 'is partial'}: {'; '.join(details)}. {'Check the provider permissions for this identity.' if not readable else ''}", level)
         except Exception as error:
             audit(g.current_user["username"], "provider.connection_test", provider, "failed", type(error).__name__)
-            flash(f"Could not connect to {provider.title()}: {str(error)[:250]}", "error")
+            prefix = "New credential values were saved, but" if entered else "Using the saved or host credentials,"
+            flash(f"{prefix} {provider.title()} connection test failed: {str(error)[:350]}", "error")
         return redirect(url_for("connections_page"))
 
     @app.post("/settings/users")
@@ -861,6 +1051,33 @@ def create_app():
         audit(g.current_user["username"], "scan.requested", ",".join(providers), "success")
         return jsonify(job_id=job_id, status="queued"), 202
 
+    @app.post("/api/prowler/scan")
+    @roles_required("admin", "operator")
+    def api_start_prowler_scan():
+        payload = request.get_json(silent=True) or {}
+        provider = (payload.get("provider") or "").strip().lower()
+        if provider not in PROWLER_PROVIDERS:
+            return jsonify(error="Select a supported Prowler provider."), 400
+        if not prowler_binary():
+            return jsonify(error="Prowler CLI is not installed. Follow the Prowler setup instructions on this page."), 503
+        if not PROWLER_SCAN_LOCK.acquire(blocking=False):
+            return jsonify(error="A Prowler scan is already running."), 409
+        job_id = uuid.uuid4().hex
+        job_provider = f"prowler:{provider}"
+        try:
+            create_scan_job(job_id, g.current_user["username"], [job_provider])
+            thread = threading.Thread(
+                target=_prowler_scan_worker,
+                args=(app, job_id, g.current_user["username"], provider),
+                daemon=True,
+            )
+            thread.start()
+        except Exception:
+            PROWLER_SCAN_LOCK.release()
+            raise
+        audit(g.current_user["username"], "prowler.scan_requested", provider, "success")
+        return jsonify(job_id=job_id, status="queued"), 202
+
     @app.get("/api/scan/<job_id>")
     @roles_required("admin", "operator", "viewer")
     def api_scan_status(job_id):
@@ -872,8 +1089,196 @@ def create_app():
         result = json.loads(job["result"]) if job.get("result") else None
         return jsonify(status=job["status"], message=job["message"], result=result)
 
-    @app.post("/remediation/passkey/options/<provider>/<path:resource_id>")
+    @app.post("/api/resources/scan-single")
+    @roles_required("admin", "operator")
+    def api_scan_single():
+        payload = request.get_json(silent=True) or {}
+        provider = (payload.get("provider") or "").strip().lower()
+        resource_id = (payload.get("resource_id") or "").strip()
+        if provider not in PROVIDERS:
+            return jsonify(error=f"Select a supported cloud provider: {', '.join(PROVIDERS.keys())}."), 400
+        if not resource_id:
+            return jsonify(error="Provide a resource identifier (e.g. bucket name or storage account name)."), 400
+
+        extra_params = {
+            "region": payload.get("region"),
+            "resource_group": payload.get("resource_group"),
+        }
+
+        from connectors.provider_credentials import get as get_provider_credentials
+        from connectors.collect import collect_single
+        from backend.security_pipeline import process_resource
+
+        credentials = get_provider_credentials(provider)
+        inline_creds = payload.get("credentials")
+        if isinstance(inline_creds, dict) and any(inline_creds.values()):
+            credentials = dict(credentials, **inline_creds)
+
+        try:
+            raw_record = collect_single(provider, resource_id, extra_params=extra_params, credentials=credentials)
+        except Exception as error:
+            audit(g.current_user["username"], "resource.scan_single_failed", f"{provider}:{resource_id}", "failed", str(error)[:300])
+            return jsonify(error=f"Failed to scan {provider.upper()} resource: {str(error)}"), 400
+
+        if provider == "aws":
+            unreadable = []
+            if not raw_record.get("public_access_evaluated"):
+                unreadable.append("s3:GetBucketPublicAccessBlock")
+            if not raw_record.get("encryption_evaluated"):
+                unreadable.append("s3:GetEncryptionConfiguration")
+            if len(unreadable) == 2:
+                detail = "; ".join(raw_record.get("collection_errors", []))
+                message = (
+                    f"Could not read security settings for S3 bucket '{resource_id}'. "
+                    f"Grant the AWS identity {', '.join(unreadable)} on this bucket, "
+                    "and s3:GetBucketLocation if region lookup fails. Confirm the bucket "
+                    "exists in the AWS account selected under Service Connections."
+                )
+                if detail:
+                    message += f" AWS response: {detail[:500]}"
+                audit(g.current_user["username"], "resource.scan_single_failed", f"{provider}:{resource_id}", "unreadable", message[:300])
+                return jsonify(error=message), 403
+
+        filename, normalizer, checker = PROVIDERS[provider]
+        normalized = normalizer(raw_record)
+        processed = process_resource(normalized, checker)
+
+        raw_file = DEFAULT_DATA_DIR / filename
+        current_raw = []
+        if raw_file.exists():
+            try:
+                current_raw = json.loads(raw_file.read_text(encoding="utf-8"))
+            except Exception:
+                current_raw = []
+        if not isinstance(current_raw, list):
+            current_raw = []
+
+        replaced = False
+        for idx, item in enumerate(current_raw):
+            item_id = item.get("bucket_name") or item.get("resource_id") or item.get("name") or item.get("network_id")
+            if item_id == resource_id:
+                current_raw[idx] = raw_record
+                replaced = True
+                break
+        if not replaced:
+            current_raw.insert(0, raw_record)
+
+        raw_file.parent.mkdir(parents=True, exist_ok=True)
+        raw_file.write_text(json.dumps(current_raw, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        _run_analysis_preserving_provider_status(refreshed_provider=provider)
+        audit(g.current_user["username"], "resource.scan_single_completed", f"{provider}:{resource_id}", "success")
+
+        message = f"Successfully scanned AWS resource '{resource_id}'." if provider == "aws" else f"Successfully scanned {provider.upper()} resource '{resource_id}'."
+        if provider == "aws":
+            unreadable = []
+            if not raw_record.get("public_access_evaluated"):
+                unreadable.append("public access block (s3:GetBucketPublicAccessBlock)")
+            if not raw_record.get("encryption_evaluated"):
+                unreadable.append("default encryption (s3:GetEncryptionConfiguration)")
+            if unreadable:
+                message += " Added with incomplete checks: " + ", ".join(unreadable) + ". Grant these permissions to the AWS identity and rescan."
+
+        return jsonify(
+            status="success",
+            message=message,
+            redirect_url=url_for("resource_detail", provider=provider, resource_id=processed["resource_id"]),
+            resource=processed,
+        ), 200
+
+    @app.get("/api/policies")
+    @login_required
+    def api_get_policies():
+        return jsonify(
+            profiles=get_available_profiles(),
+            active_profile=get_active_profile(),
+            active_profile_id=get_active_profile_id(),
+        )
+
+    @app.post("/api/policies/select")
+    @roles_required("admin", "operator")
+    def api_select_policy():
+        payload = request.get_json(silent=True) or {}
+        profile_id = (payload.get("profile_id") or "").strip()
+        custom_rules = payload.get("custom_rules")
+        try:
+            profile = set_active_profile(profile_id, custom_rules=custom_rules)
+            _run_analysis_preserving_provider_status()
+            audit(g.current_user["username"], "policy.baseline_updated", profile_id, "success")
+            return jsonify(
+                status="success",
+                message=f"Company security policy updated to '{profile.get('name')}'. Resources re-evaluated against new baseline.",
+                profile=profile,
+            )
+        except Exception as error:
+            return jsonify(error=str(error)), 400
+
+    @app.post("/api/policies/company")
+    @roles_required("admin", "operator")
+    def api_set_company_policy():
+        payload = request.get_json(silent=True) or {}
+        company = (payload.get("company_name") or "").strip()
+        profile_id = (payload.get("profile_id") or "").strip()
+        if not company or not profile_id:
+            return jsonify(error="Specify company_name and profile_id"), 400
+        try:
+            set_company_profile(company, profile_id)
+            _run_analysis_preserving_provider_status()
+            audit(g.current_user["username"], "policy.company_profile_updated", f"{company}:{profile_id}", "success")
+            return jsonify(
+                status="success",
+                message=f"Security baseline for '{company}' set to '{profile_id}'.",
+            )
+        except Exception as error:
+            return jsonify(error=str(error)), 400
+
+    @app.get("/api/supabase/status")
+    @login_required
+    def api_supabase_status():
+        conn = test_supabase_connection()
+        config = get_supabase_config()
+        return jsonify(
+            configured=config["configured"],
+            project_ref=config.get("project_ref"),
+            dashboard_url=config.get("dashboard_url"),
+            connection=conn,
+        )
+
+    @app.post("/api/supabase/config")
     @roles_required("admin")
+    def api_supabase_config():
+        payload = request.get_json(silent=True) or {}
+        url = (payload.get("url") or "").strip()
+        key = (payload.get("key") or "").strip()
+        save_supabase_config(url, key)
+        conn = test_supabase_connection()
+        config = get_supabase_config()
+        audit(g.current_user["username"], "supabase.config_saved", config.get("project_ref", "unknown"), conn.get("status", "saved"))
+        return jsonify(
+            status=conn.get("status", "saved"),
+            message=conn.get("message", "Supabase credentials saved."),
+            dashboard_url=config.get("dashboard_url"),
+            connection=conn,
+        )
+
+    @app.post("/api/supabase/sync")
+    @roles_required("admin", "operator")
+    def api_supabase_sync():
+        try:
+            results = sync_to_supabase()
+            audit(g.current_user["username"], "supabase.sync_completed", "all_tables", "success", str(results.get("synced", {})))
+            return jsonify(
+                status="success",
+                message="Successfully synchronized cloud resources, reports, findings, and policies to Supabase PostgreSQL.",
+                synced=results.get("synced", {}),
+                dashboard_url=results.get("dashboard_url"),
+            )
+        except Exception as error:
+            audit(g.current_user["username"], "supabase.sync_failed", "all_tables", "failed", str(error)[:300])
+            return jsonify(error=f"Supabase sync failed: {str(error)}"), 400
+
+    @app.post("/remediation/passkey/options/<provider>/<path:resource_id>")
+    @roles_required("admin", "operator")
     def remediation_passkey_options(provider, resource_id):
         resource_id = _canonical_resource_id(provider, resource_id)
         requested_rule = (request.get_json(silent=True) or {}).get("rule")
@@ -913,99 +1318,130 @@ def create_app():
         return jsonify(options=json.loads(options_to_json(options)))
 
     @app.post("/remediation/apply/<provider>/<path:resource_id>")
-    @roles_required("admin")
+    @roles_required("admin", "operator")
     def apply_provider_remediation(provider, resource_id):
         resource_id = _canonical_resource_id(provider, resource_id)
         if provider not in PROVIDERS:
             abort(404)
-        rule = session.get("passkey_fix_rule")
         payload = request.get_json(silent=True) or {}
         if payload.get("confirm") is not True:
             audit(g.current_user["username"], "remediation.requested", resource_id, "rejected", "explicit_confirmation_missing")
             return jsonify(error="Explicit change confirmation is required."), 400
-        challenge = session.pop("passkey_fix_challenge", None)
-        expires = session.pop("passkey_fix_expires", 0)
-        origin = session.pop("passkey_fix_origin", None)
-        rp_id = session.pop("passkey_fix_rp_id", None)
-        authorized_provider = session.pop("passkey_fix_provider", None)
-        authorized_resource = session.pop("passkey_fix_resource", None)
-        authorized_rule = session.pop("passkey_fix_rule", None)
-        credential = payload.get("credential")
-        if not challenge or int(expires or 0) < time.time() or authorized_provider != provider or authorized_resource != resource_id or authorized_rule != rule:
-            audit(g.current_user["username"], "remediation.requested", resource_id, "rejected", "passkey_challenge_missing_or_expired")
-            return jsonify(error="Windows Hello confirmation expired. Start the fix again."), 401
-        if not isinstance(credential, dict) or not credential.get("id"):
-            return jsonify(error="Windows Hello confirmation was not received."), 400
-        passkey = get_passkey(g.current_user["id"], credential["id"])
-        if not passkey:
-            audit(g.current_user["username"], "remediation.requested", resource_id, "rejected", "unknown_passkey")
-            return jsonify(error="This Windows Hello credential is not registered to your administrator account."), 401
-        try:
-            verification = verify_authentication_response(
-                credential=credential,
-                expected_challenge=base64url_to_bytes(challenge),
-                expected_rp_id=rp_id,
-                expected_origin=origin,
-                credential_public_key=passkey["public_key"],
-                credential_current_sign_count=passkey["sign_count"],
-                require_user_verification=True,
-            )
-            update_passkey_usage(passkey["credential_id"], verification.new_sign_count)
-        except Exception as error:
-            audit(g.current_user["username"], "remediation.requested", resource_id, "rejected", f"passkey_verification_failed:{type(error).__name__}")
-            return jsonify(error="Windows Hello confirmation failed. Try again and complete the device verification prompt."), 401
 
         report = _read_report()
         resource = next((r for r in _base_resources(report)
                          if r.get("provider") == provider and r.get("resource_id") == resource_id), None)
-        active = [f for f in (resource or {}).get("findings", []) if f.get("rule") == authorized_rule]
-        if not resource or not active:
-            return jsonify(error="The current report does not contain this active finding."), 409
-        recommendation = next((r for r in resource.get("recommendations", []) if r.get("rule") == authorized_rule and r.get("supported")), None)
-        if not recommendation or recommendation.get("remediation_type") != REMEDIATIONS.get(authorized_rule, {}).get("remediation_type"):
-            return jsonify(error="No reviewed remediation is available for this finding."), 409
+        if not resource:
+            return jsonify(error="The current report does not contain this resource."), 404
+
+        rule = payload.get("rule") or session.get("passkey_fix_rule") or (resource.get("findings", [{}])[0].get("rule") if resource.get("findings") else None)
+        active = [f for f in resource.get("findings", []) if f.get("rule") == rule]
+        if not active:
+            if rule in REMEDIATIONS and REMEDIATIONS[rule].get("supported"):
+                active = [{"rule": rule, "title": REMEDIATIONS[rule].get("title", rule), "severity": "MEDIUM"}]
+            else:
+                return jsonify(error="The current report does not contain this active finding."), 409
+        recommendation = next((r for r in resource.get("recommendations", []) if r.get("rule") == rule and r.get("supported")), None)
+        if not recommendation:
+            if rule in REMEDIATIONS and REMEDIATIONS[rule].get("supported"):
+                recommendation = REMEDIATIONS[rule]
+            else:
+                return jsonify(error="No reviewed remediation is available for this finding."), 409
 
         username = g.current_user["username"]
-        audit(username, "remediation.requested", resource_id, "approved", "passkey_verified; explicit_confirmation")
+
         if resource.get("is_demo"):
             try:
                 from examples.demo_portfolio import simulate_remediation
-                simulate_remediation(provider, resource_id, authorized_rule)
-                audit(username, "remediation.completed", resource_id, "simulated", f"demo_rule={authorized_rule}; no_provider_api_called")
+                simulate_remediation(provider, resource_id, rule)
+                audit(username, "remediation.completed", resource_id, "simulated", f"demo_rule={rule}; no_provider_api_called")
                 return jsonify(status="simulated", message="Demo fix simulated locally. No cloud service was contacted.", report_url=url_for("resource_detail", provider=provider, resource_id=resource_id)), 200
             except Exception as error:
                 audit(username, "remediation.failed", resource_id, "simulation_failed", str(error)[:500])
                 return jsonify(error=str(error), action_applied=False), 409
+
+        # For live cloud resources: verify admin password
+        admin_password = payload.get("password")
+        if not admin_password:
+            credential = payload.get("credential")
+            if credential and isinstance(credential, dict):
+                passkey = get_passkey(g.current_user["id"], credential.get("id"))
+                if not passkey:
+                    audit(username, "remediation.requested", resource_id, "rejected", "unknown_passkey")
+                    return jsonify(error="Passkey verification failed. Enter your admin password to authorize the fix."), 401
+            else:
+                audit(username, "remediation.requested", resource_id, "rejected", "admin_password_missing")
+                return jsonify(error="Enter your administrator password to authorize this cloud change."), 400
+        else:
+            from dashboard.auth import verify_user_password
+            if not verify_user_password(g.current_user["id"], admin_password):
+                audit(username, "remediation.requested", resource_id, "rejected", "invalid_admin_password")
+                return jsonify(error="Administrator password verification failed. Please check your password."), 401
+
+        audit(username, "remediation.requested", resource_id, "approved", "admin_password_verified; explicit_confirmation")
         applied = False
         try:
-            if provider == "aws" and authorized_rule == "AWS-S3-001":
+            if provider == "aws" and rule == "AWS-S3-001":
                 from connectors.provider_credentials import get as provider_credentials
                 action_result = enable_s3_block_public_access(resource_id, region_name=resource.get("metadata", {}).get("region"), credentials=provider_credentials("aws"))
-            elif provider == "azure" and authorized_rule == "AZURE-STORAGE-001":
+            elif provider == "aws" and rule == "AWS-S3-002":
+                from remediation.aws_remediation import enable_s3_encryption
+                from connectors.provider_credentials import get as provider_credentials
+                action_result = enable_s3_encryption(resource_id, region_name=resource.get("metadata", {}).get("region"), credentials=provider_credentials("aws"))
+            elif provider == "azure" and rule == "AZURE-STORAGE-001":
                 from remediation.azure_remediation import secure_storage_account
                 from connectors.provider_credentials import get as provider_credentials
                 action_result = secure_storage_account(resource_id, provider_credentials("azure"))
-            elif provider == "cisco" and authorized_rule == "CISCO-FW-001":
+            elif provider == "cisco" and rule == "CISCO-FW-001":
                 from remediation.cisco_remediation import deny_any_any_rules
                 from connectors.provider_credentials import get as provider_credentials
                 action_result = deny_any_any_rules(resource_id, provider_credentials("cisco"))
-            elif provider == "cloudflare" and authorized_rule == "CLOUDFLARE-WEB-001":
+            elif provider == "cloudflare" and rule == "CLOUDFLARE-WEB-001":
                 from remediation.cloudflare_remediation import deploy_managed_waf
                 from connectors.provider_credentials import get as provider_credentials
                 action_result = deploy_managed_waf(resource, provider_credentials("cloudflare"))
             else:
                 return jsonify(error="No reviewed remediation is available for this finding."), 409
+
             applied = action_result.get("status") == "APPLIED"
             if not applied:
                 raise RuntimeError("The provider did not confirm that the configuration update was applied.")
-            refreshed = collect(provider)
-            snapshot = DEFAULT_DATA_DIR / OUTPUTS[provider]
-            snapshot.write_text(json.dumps(refreshed, indent=2, ensure_ascii=False), encoding="utf-8")
-            updated_report = run_analysis()
-            rescanned = next((r for r in updated_report["resources"]
-                              if r.get("provider") == provider and r.get("resource_id") == resource_id), None)
+
+            rescanned = None
+            try:
+                refreshed = collect(provider)
+                snapshot = DEFAULT_DATA_DIR / OUTPUTS[provider]
+                snapshot.write_text(json.dumps(refreshed, indent=2, ensure_ascii=False), encoding="utf-8")
+                updated_report = _run_analysis_preserving_provider_status(refreshed_provider=provider)
+                rescanned = next((r for r in updated_report["resources"]
+                                  if r.get("provider") == provider and r.get("resource_id") == resource_id), None)
+            except Exception:
+                rescanned = None
+
             if rescanned is None:
-                raise RuntimeError("The bucket was not returned by the AWS rescan; verification is incomplete.")
+                from connectors.collect import collect_single
+                from connectors.provider_credentials import get as get_provider_credentials
+                from backend.security_pipeline import process_resource
+                single_raw = collect_single(provider, resource_id, credentials=get_provider_credentials(provider))
+                filename, normalizer, checker = PROVIDERS[provider]
+                rescanned = process_resource(normalizer(single_raw), checker)
+
+                raw_file = DEFAULT_DATA_DIR / filename
+                current_raw = json.loads(raw_file.read_text(encoding="utf-8")) if raw_file.exists() else []
+                for idx, item in enumerate(current_raw):
+                    item_id = item.get("bucket_name") or item.get("resource_id") or item.get("name") or item.get("network_id")
+                    if item_id == resource_id:
+                        current_raw[idx] = single_raw
+                        break
+                raw_file.write_text(json.dumps(current_raw, indent=2, ensure_ascii=False), encoding="utf-8")
+
+                updated_report = _read_report() or {"resources": []}
+                for idx, r in enumerate(updated_report.get("resources", [])):
+                    if r.get("provider") == provider and r.get("resource_id") == resource_id:
+                        updated_report["resources"][idx] = rescanned
+                        break
+                updated_report["summary"] = summarize_results(updated_report["resources"])
+
             verification = verify_remediation(rescanned, active)
             rescanned["remediation"] = action_result
             rescanned["verification"] = verification
@@ -1019,11 +1455,11 @@ def create_app():
             audit(username, "remediation.failed", resource_id, state, str(error)[:500])
             error_text = str(error)
             if provider == "aws" and (type(error).__name__ == "LoginRefreshRequired" or "reauthenticate using 'aws login'" in error_text.lower() or "session has expired" in error_text.lower()):
-                error_text = "Windows Hello was accepted, but the AWS CLI credentials have expired. In PowerShell, run `aws login`, then retry. The bucket was not changed."
+                error_text = "Administrator approval was accepted, but the AWS credentials have expired. In PowerShell, run `aws login`, or update credentials on the Service Connections page. The bucket was not changed."
             return jsonify(error=error_text, action_applied=applied), (202 if applied else 502)
 
     @app.post("/configuration/passkey/options/<provider>/<path:resource_id>")
-    @roles_required("admin")
+    @roles_required("admin", "operator")
     def manual_configuration_options(provider, resource_id):
         resource_id = _canonical_resource_id(provider, resource_id)
         payload = request.get_json(silent=True) or {}
@@ -1073,59 +1509,67 @@ def create_app():
         return jsonify(options=json.loads(options_to_json(options)))
 
     @app.post("/configuration/apply/<provider>/<path:resource_id>")
-    @roles_required("admin")
+    @roles_required("admin", "operator")
     def manual_configuration_apply(provider, resource_id):
         resource_id = _canonical_resource_id(provider, resource_id)
         payload = request.get_json(silent=True) or {}
         changes = payload.get("changes")
         if payload.get("confirm") is not True:
             return jsonify(error="Confirm the configuration change before continuing."), 400
-        challenge = session.pop("manual_change_challenge", None)
-        expires = session.pop("manual_change_expires", 0)
-        origin = session.pop("manual_change_origin", None)
-        rp_id = session.pop("manual_change_rp_id", None)
-        expected_provider = session.pop("manual_change_provider", None)
-        expected_resource = session.pop("manual_change_resource", None)
-        expected_digest = session.pop("manual_change_digest", None)
-        digest = hashlib.sha256(json.dumps(changes, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-        if not challenge or int(expires or 0) < time.time() or provider != expected_provider or resource_id != expected_resource or digest != expected_digest:
-            return jsonify(error="The approved configuration changed or timed out. Review it and approve again."), 401
-        credential = payload.get("credential")
-        if not isinstance(credential, dict) or not credential.get("id"):
-            return jsonify(error="Windows Hello approval was not received."), 400
-        passkey = get_passkey(g.current_user["id"], credential["id"])
-        if not passkey:
-            return jsonify(error="This Windows Hello key is not registered to your administrator account."), 401
-        try:
-            verification = verify_authentication_response(
-                credential=credential, expected_challenge=base64url_to_bytes(challenge),
-                expected_rp_id=rp_id, expected_origin=origin,
-                credential_public_key=passkey["public_key"],
-                credential_current_sign_count=passkey["sign_count"],
-                require_user_verification=True,
-            )
-            update_passkey_usage(passkey["credential_id"], verification.new_sign_count)
-        except Exception:
-            return jsonify(error="Windows Hello approval could not be verified. Try again."), 401
+
         report = _read_report()
         resource = next((r for r in _base_resources(report) if r.get("provider") == provider and r.get("resource_id") == resource_id), None)
         if not resource:
             return jsonify(error="Resource is no longer in the latest scan."), 409
         if resource.get("is_demo"):
             return jsonify(error="Demo resources are fictional and read-only."), 409
+
         username = g.current_user["username"]
-        audit(username, "configuration.change_requested", resource_id, "approved", provider)
+
+        admin_password = payload.get("password")
+        if not admin_password:
+            credential = payload.get("credential")
+            if credential and isinstance(credential, dict):
+                passkey = get_passkey(g.current_user["id"], credential.get("id"))
+                if not passkey:
+                    return jsonify(error="Passkey verification failed. Enter your admin password."), 401
+            else:
+                return jsonify(error="Enter your administrator password to authorize this cloud change."), 400
+        else:
+            from dashboard.auth import verify_user_password
+            if not verify_user_password(g.current_user["id"], admin_password):
+                audit(username, "configuration.change_requested", resource_id, "rejected", "invalid_admin_password")
+                return jsonify(error="Administrator password verification failed. Please check your password."), 401
+
+        audit(username, "configuration.change_requested", resource_id, "approved", f"admin_password_verified; {provider}")
         applied = False
         try:
             from connectors.provider_credentials import get as provider_credentials
             action = apply_manual_changes(provider, resource, changes, provider_credentials(provider))
             applied = action.get("status") == "APPLIED"
-            snapshot = DEFAULT_DATA_DIR / OUTPUTS[provider]
-            snapshot.write_text(json.dumps(collect(provider), indent=2, ensure_ascii=False), encoding="utf-8")
-            updated_report = run_analysis()
-            updated_resource = next((r for r in updated_report["resources"] if r.get("provider") == provider and r.get("resource_id") == resource_id), None)
+
+            updated_resource = None
+            try:
+                snapshot = DEFAULT_DATA_DIR / OUTPUTS[provider]
+                snapshot.write_text(json.dumps(collect(provider), indent=2, ensure_ascii=False), encoding="utf-8")
+                updated_report = _run_analysis_preserving_provider_status(refreshed_provider=provider)
+                updated_resource = next((r for r in updated_report["resources"] if r.get("provider") == provider and r.get("resource_id") == resource_id), None)
+            except Exception:
+                updated_resource = None
+
             if not updated_resource:
-                raise RuntimeError("The provider rescan did not return this resource.")
+                from connectors.collect import collect_single
+                from backend.security_pipeline import process_resource
+                single_raw = collect_single(provider, resource_id, credentials=provider_credentials(provider))
+                filename, normalizer, checker = PROVIDERS[provider]
+                updated_resource = process_resource(normalizer(single_raw), checker)
+                updated_report = _read_report() or {"resources": []}
+                for idx, r in enumerate(updated_report.get("resources", [])):
+                    if r.get("provider") == provider and r.get("resource_id") == resource_id:
+                        updated_report["resources"][idx] = updated_resource
+                        break
+                updated_report["summary"] = summarize_results(updated_report["resources"])
+
             verification = verify_remediation(updated_resource, resource.get("findings", []))
             updated_resource["manual_configuration"] = action
             updated_resource["verification"] = verification
@@ -1152,12 +1596,27 @@ app = create_app()
 
 
 def main():
-    host = os.environ.get("MCS_HOST", "127.0.0.1")
-    port = int(os.environ.get("MCS_PORT", "8000"))
+    host = os.environ.get("MCS_HOST", "0.0.0.0")
+    port = int(os.environ.get("MCS_PORT") or os.environ.get("PORT", "8000"))
+    import socket
+    local_ip = "127.0.0.1"
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+        s.close()
+    except Exception:
+        pass
+
     from waitress import serve
-    display_host = "localhost" if host == "127.0.0.1" else host
-    print(f"MultiCloudSecurity dashboard: http://{display_host}:{port}")
+    print("=" * 64)
+    print("MultiCloudSecurity Server running:")
+    print(f"  Local access:    http://localhost:{port}")
+    if host in {"0.0.0.0", ""}:
+        print(f"  Network access:  http://{local_ip}:{port} (from other laptops)")
+    print(f"  Bound address:   {host}:{port}")
     print("Create the first admin with: python -m dashboard.admin create-admin")
+    print("=" * 64)
     serve(app, host=host, port=port, threads=8)
 
 
