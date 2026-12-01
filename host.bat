@@ -2,6 +2,8 @@
 setlocal EnableExtensions
 cd /d "%~dp0" || exit /b 1
 
+if exist ".prowler-venv\Scripts\prowler.exe" set "PROWLER_BIN=%CD%\.prowler-venv\Scripts\prowler.exe"
+
 if exist ".venv\Scripts\python.exe" (
   set "MCS_PYTHON=%CD%\.venv\Scripts\python.exe"
 ) else (

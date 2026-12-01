@@ -18,3 +18,6 @@ data/provider_credentials.enc
 data/provider_credentials.tmp
 data/demo_portfolio.json
 cloudflared.exe
+.prowler-clone/
+.prowler-venv/
+MultiCloudSecurity2.0/

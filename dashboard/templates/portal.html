@@ -1,333 +1,770 @@
 {% extends "base.html" %}{% block content %}
-<div class="portal-hero-section">
-  <!-- Glowing Cloud Architecture Artwork SVG -->
-  <div class="portal-cloud-art">
-    <svg width="220" height="110" viewBox="0 0 220 110" fill="none" class="cloud-hero-svg">
-      <defs>
-        <linearGradient id="cloudGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#38bdf8" />
-          <stop offset="50%" stop-color="#00f0ff" />
-          <stop offset="100%" stop-color="#10b981" />
-        </linearGradient>
-        <filter id="cloudSoftGlow" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="6" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <!-- Orbital Connection Rings -->
-      <ellipse cx="110" cy="55" rx="95" ry="38" stroke="rgba(56, 189, 248, 0.22)" stroke-dasharray="3 5" stroke-width="1.2"/>
-      <ellipse cx="110" cy="55" rx="70" ry="26" stroke="rgba(16, 185, 129, 0.25)" stroke-width="1"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 
-      <!-- Central Shield Cloud Core -->
-      <path d="M142 66H88a24 24 0 0 1-4.8-47.5A32 32 0 0 1 144 32a26 26 0 0 1-2 34Z" fill="rgba(12, 22, 40, 0.75)" stroke="url(#cloudGrad)" stroke-width="2" filter="url(#cloudSoftGlow)"/>
+<style>
+  /* Index-v4 metallic & glassmorphic theme layered onto the full functional base.html layout */
+  body[data-page="portal"] {
+    --v4-bg: #08080a;
+    --v4-glass: rgba(20, 20, 23, 0.56);
+    --v4-line: rgba(255, 255, 255, 0.09);
+    --v4-line-hot: rgba(255, 255, 255, 0.24);
+    --v4-text: #ececee;
+    --v4-muted: #8d8d94;
+    --v4-silver: #c9cbd1;
+    --v4-ok: #7fd4b0;
+    --v4-warn: #d9c08a;
+    --v4-crit: #d98a8a;
+    background: var(--v4-bg) !important;
+    color: var(--v4-text);
+    font-family: Inter, system-ui, sans-serif;
+  }
 
-      <!-- Provider Satellites -->
-      <g transform="translate(18, 55)"><circle r="7" fill="#ff9b34" filter="url(#cloudSoftGlow)"/><text y="14" font-size="7" fill="#ff9b34" font-family="'DM Sans',sans-serif" text-anchor="middle">AWS</text></g>
-      <g transform="translate(68, 18)"><circle r="7" fill="#38a5f5" filter="url(#cloudSoftGlow)"/><text y="-9" font-size="7" fill="#38a5f5" font-family="'DM Sans',sans-serif" text-anchor="middle">Azure</text></g>
-      <g transform="translate(152, 18)"><circle r="7" fill="#10b981" filter="url(#cloudSoftGlow)"/><text y="-9" font-size="7" fill="#10b981" font-family="'DM Sans',sans-serif" text-anchor="middle">Meraki</text></g>
-      <g transform="translate(202, 55)"><circle r="7" fill="#f59434" filter="url(#cloudSoftGlow)"/><text y="14" font-size="7" fill="#f59434" font-family="'DM Sans',sans-serif" text-anchor="middle">Cloudflare</text></g>
-    </svg>
-  </div>
+  body[data-page="portal"] .water-effect-canvas { opacity: 0.18; }
 
-  <div class="portal-badge-pill">
-    <span class="pulse-emerald-dot"></span>
-    <span>AESTHETIC CLOUD INTELLIGENCE &bull; MULTI-CLOUD SECURITY 2.0</span>
-  </div>
+  body[data-page="portal"] .aesthetic-header {
+    background: rgba(12, 12, 14, 0.72);
+    border-bottom: 1px solid var(--v4-line);
+    backdrop-filter: blur(18px) saturate(120%);
+  }
 
-  <h1 class="portal-hero-title">Multi-Cloud Security Command Portal</h1>
-  <p class="portal-hero-lead">
-    Autonomous cloud posture management, dynamic company baseline personalization, and AI-assisted verified remediation across Amazon Web Services, Microsoft Azure, Cisco Meraki, and Cloudflare.
-  </p>
+  body[data-page="portal"] .prowler-nav {
+    background: rgba(12, 12, 14, 0.65);
+    border-right: 1px solid var(--v4-line);
+  }
 
-  <div class="portal-action-row">
-    {% if current_user.role in ['admin', 'operator'] %}
-      <button class="button primary" data-open-scan>
-        <span class="btn-icon">↻</span> Launch Multi-Cloud Scan
+  .v4-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .v4-bg .v4-grid {
+    position: absolute;
+    inset: -2px;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px),
+      linear-gradient(rgba(255, 255, 255, .016) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .016) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    mask-image: radial-gradient(ellipse 85% 70% at 50% 30%, #000 35%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 85% 70% at 50% 30%, #000 35%, transparent 100%);
+    animation: v4GridPan 60s linear infinite;
+  }
+
+  @keyframes v4GridPan {
+    to { background-position: 120px 120px, 120px 120px, 24px 24px, 24px 24px; }
+  }
+
+  .v4-bg .v4-spot {
+    position: absolute;
+    width: 740px;
+    height: 740px;
+    border-radius: 50%;
+    left: var(--mx, 50%);
+    top: var(--my, 20%);
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(255, 255, 255, .06), transparent 60%);
+    transition: left .3s ease-out, top .3s ease-out;
+  }
+
+  .v4-portal {
+    position: relative;
+    z-index: 1;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding-bottom: 48px;
+  }
+
+  /* Metallic Typography */
+  .v4-metal {
+    font-family: "Cormorant Garamond", serif;
+    font-weight: 500;
+    letter-spacing: .01em;
+    position: relative;
+    display: inline-block;
+    background: linear-gradient(180deg,
+      #ffffff 0%, #e9eaee 18%, #a9abb3 38%, #55575e 49%, #2b2c31 51%, #8c8e96 60%, #dcdde2 78%, #ffffff 88%, #7c7e86 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .12)) drop-shadow(0 10px 30px rgba(0, 0, 0, .6));
+  }
+
+  .v4-metal::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, .9) 48%, rgba(255, 255, 255, .15) 52%, transparent 60%);
+    background-size: 250% 100%;
+    background-position: 150% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: v4Sheen 7s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes v4Sheen {
+    0%, 60% { background-position: 150% 0; }
+    100% { background-position: -60% 0; }
+  }
+
+  .v4-reflect {
+    -webkit-box-reflect: below -6px linear-gradient(transparent 55%, rgba(255, 255, 255, .16));
+  }
+
+  .v4-metal-bronze {
+    background: linear-gradient(180deg,
+      #fff1e0 0%, #f0b98a 18%, #c57b43 38%, #7a3b19 49%, #3a1a0b 51%, #a8673a 60%, #e8a574 78%, #fff1e0 88%, #8a4a25 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  .v4-metal-bronze::after {
+    background: linear-gradient(110deg, transparent 38%, rgba(255, 214, 170, .9) 48%, rgba(255, 214, 170, .15) 52%, transparent 60%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  /* Hero */
+  .v4-hero {
+    text-align: center;
+    padding: 44px 12px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+
+  .v4-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    letter-spacing: .24em;
+    color: var(--v4-silver);
+    border: 1px solid var(--v4-line);
+    background: rgba(255, 255, 255, .03);
+    backdrop-filter: blur(10px);
+    margin-bottom: 24px;
+  }
+
+  .v4-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--v4-ok);
+    box-shadow: 0 0 0 0 rgba(127, 212, 176, .5);
+    animation: v4Pulse 2.4s infinite;
+  }
+
+  @keyframes v4Pulse {
+    70% { box-shadow: 0 0 0 8px rgba(127, 212, 176, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(127, 212, 176, 0); }
+  }
+
+  .v4-hero h1 {
+    font-size: clamp(38px, 5.8vw, 76px);
+    line-height: 1.02;
+    max-width: 960px;
+    margin: 0 0 32px;
+    font-weight: 500;
+  }
+
+  .v4-lead {
+    max-width: 660px;
+    color: var(--v4-muted);
+    font-size: 15px;
+    margin: 0 0 28px;
+    font-weight: 300;
+  }
+
+  .v4-lead b { color: var(--v4-text); font-weight: 500; }
+
+  .v4-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .v4-btn {
+    font: 500 13px Inter, sans-serif;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    letter-spacing: .02em;
+    padding: 11px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--v4-line-hot);
+    color: var(--v4-text);
+    background: rgba(255, 255, 255, .03);
+    backdrop-filter: blur(10px);
+    text-decoration: none;
+    transition: transform .15s, border-color .2s, background .2s, box-shadow .2s, color .2s;
+  }
+
+  .v4-btn:hover {
+    border-color: rgba(255, 255, 255, .5);
+    background: rgba(255, 255, 255, .08);
+    transform: translateY(-1px);
+  }
+
+  .v4-btn.primary {
+    border-color: #fff;
+    color: #0a0a0a;
+    background: #fff;
+    box-shadow: 0 10px 30px -12px rgba(255, 255, 255, .45);
+  }
+
+  .v4-btn.primary:hover {
+    background: #f1f1f3;
+    color: #000;
+  }
+
+  .v4-btn.sm { padding: 8px 14px; font-size: 12.5px; }
+  .v4-btn.full { width: 100%; justify-content: space-between; }
+  .v4-btn .arr { transition: transform .2s; }
+  .v4-btn:hover .arr { transform: translateX(4px); }
+
+  /* Glass Panels */
+  .v4-glass {
+    background: var(--v4-glass);
+    border: 1px solid var(--v4-line);
+    border-radius: 20px;
+    backdrop-filter: blur(20px) saturate(120%);
+    -webkit-backdrop-filter: blur(20px) saturate(120%);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 28px 56px -34px rgba(0, 0, 0, .9);
+  }
+
+  .v4-supa {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 22px 24px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .v4-supa-left {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex: 1;
+    min-width: 260px;
+  }
+
+  .v4-supa-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, .04);
+    border: 1px solid var(--v4-line-hot);
+  }
+
+  .v4-supa h3 {
+    font-family: "Cormorant Garamond", serif;
+    font-weight: 600;
+    font-size: 22px;
+    margin: 0;
+  }
+
+  .v4-supa p {
+    color: var(--v4-muted);
+    font-size: 13px;
+    margin: 4px 0 0;
+    max-width: 560px;
+    font-weight: 300;
+  }
+
+  .v4-supa-right { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .v4-sec-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 42px 0 20px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--v4-line);
+  }
+
+  .v4-sec-head h2 {
+    font-size: clamp(28px, 3.6vw, 42px);
+    line-height: 1.05;
+    margin: 0;
+  }
+
+  .v4-sec-head p {
+    color: var(--v4-muted);
+    font-size: 13px;
+    margin: 6px 0 0;
+    font-weight: 300;
+  }
+
+  /* KPI Grid */
+  .v4-kpis {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .v4-kpi {
+    padding: 18px;
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+    position: relative;
+    overflow: hidden;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color .25s, transform .2s;
+  }
+
+  .v4-kpi:hover {
+    border-color: rgba(255, 255, 255, .24);
+    transform: translateY(-2px);
+  }
+
+  .v4-kpi::before {
+    content: "";
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--c), transparent);
+    opacity: .75;
+  }
+
+  .v4-kpi-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: var(--c);
+    background: rgba(255, 255, 255, .03);
+    border: 1px solid var(--v4-line);
+  }
+
+  .v4-kpi-ico svg { width: 16px; height: 16px; }
+  .v4-kpi span { font-size: 10px; text-transform: uppercase; letter-spacing: .16em; color: var(--v4-muted); }
+  .v4-kpi b {
+    display: block;
+    font-family: "Cormorant Garamond", serif;
+    font-weight: 600;
+    font-size: 32px;
+    line-height: 1.15;
+    margin: 2px 0;
+    color: var(--v4-text);
+  }
+  .v4-kpi b small { font-size: 13px; color: var(--v4-muted); font-family: Inter, sans-serif; font-weight: 400; }
+  .v4-kpi small.sub { font-size: 11.5px; color: var(--v4-muted); }
+
+  /* Tabs */
+  .v4-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--v4-line);
+    background: rgba(12, 12, 14, .55);
+    backdrop-filter: blur(10px);
+    flex-wrap: wrap;
+  }
+
+  .v4-tabs button {
+    font: 500 12.5px Inter, sans-serif;
+    color: var(--v4-muted);
+    background: none;
+    border: 0;
+    padding: 7px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: .2s;
+  }
+
+  .v4-tabs button:hover { color: var(--v4-text); }
+  .v4-tabs button[aria-pressed="true"] { background: #fff; color: #0a0a0a; }
+
+  /* Module Cards */
+  .v4-modules {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 16px;
+  }
+
+  .v4-card {
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    position: relative;
+    overflow: hidden;
+    transform-style: preserve-3d;
+    transition: transform .25s ease-out, border-color .3s, opacity .3s;
+  }
+
+  .v4-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .3s;
+    background: radial-gradient(380px circle at var(--x, 50%) var(--y, 50%), rgba(255, 255, 255, .08), transparent 45%);
+  }
+
+  .v4-card:hover { border-color: rgba(255, 255, 255, .24); }
+  .v4-card:hover::before { opacity: 1; }
+  .v4-card.hide { display: none; }
+
+  .v4-card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+  .v4-m-ico {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--v4-silver);
+    background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .01));
+    border: 1px solid var(--v4-line-hot);
+  }
+
+  .v4-m-ico svg { width: 18px; height: 18px; }
+
+  .v4-chip {
+    font-size: 10.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: var(--v4-silver);
+    border: 1px solid var(--v4-line);
+    background: rgba(255, 255, 255, .03);
+    white-space: nowrap;
+    letter-spacing: .05em;
+  }
+
+  .v4-card h3 {
+    font-family: "Cormorant Garamond", serif;
+    font-weight: 600;
+    font-size: 22px;
+    line-height: 1.2;
+    margin: 0;
+  }
+
+  .v4-card p {
+    font-size: 13px;
+    color: var(--v4-muted);
+    flex: 1;
+    font-weight: 300;
+    margin: 0;
+  }
+
+  .v4-card .v4-idx {
+    position: absolute;
+    right: 18px;
+    bottom: 62px;
+    font-family: "Cormorant Garamond", serif;
+    font-style: italic;
+    font-size: 80px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, .035);
+    pointer-events: none;
+  }
+
+  @media (max-width: 1120px) { .v4-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 720px) { .v4-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .v4-kpis { grid-template-columns: 1fr; } }
+</style>
+
+<div class="v4-bg" aria-hidden="true">
+  <div class="v4-grid"></div>
+  <div class="v4-spot" id="v4-spot"></div>
+</div>
+
+<div class="v4-portal">
+  <!-- HERO -->
+  <section class="v4-hero" id="overview">
+    <div class="v4-pill"><span class="v4-dot"></span>AESTHETIC CLOUD INTELLIGENCE &bull; MULTI-CLOUD SECURITY 2.0</div>
+
+    <h1 class="v4-metal v4-reflect" data-text="Multi-Cloud Security Command Portal">Multi-Cloud Security Command Portal</h1>
+
+    <p class="v4-lead">
+      Autonomous cloud posture management, dynamic company baseline personalization, and AI-assisted verified remediation across
+      <b>Amazon Web Services</b>, <b>Microsoft Azure</b>, <b>Cisco Meraki</b>, and <b>Cloudflare</b>.
+    </p>
+
+    <div class="v4-actions">
+      {% if current_user.role in ['admin', 'operator'] %}
+      <button class="v4-btn primary" type="button" data-open-scan>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        Launch Multi-Cloud Scan
       </button>
-      <button class="button secondary" data-open-add-resource>
-        <span class="btn-icon">+</span> Add &amp; Scan Real Bucket
+      <button class="v4-btn" type="button" data-open-add-resource>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        Add &amp; Scan Real Bucket
       </button>
+      {% endif %}
+      <a class="v4-btn" href="{{ url_for('dashboard_page') }}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>
+        Open Live Telemetry Graphs
+      </a>
+      <button class="v4-btn" type="button" data-open-supabase-modal>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9cbd1" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+        Supabase Project Box
+      </button>
+    </div>
+  </section>
+
+  <!-- SUPABASE -->
+  <section class="v4-glass v4-supa" aria-labelledby="supa-title">
+    <div class="v4-supa-left">
+      <div class="v4-supa-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c9cbd1" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h3 id="supa-title">Supabase Cloud Database Backend</h3>
+          <span class="badge {{ 'pass' if supabase_config and supabase_config.configured else 'pending' }}">
+            {{ 'Connected: ' ~ supabase_config.project_ref if supabase_config and supabase_config.configured else 'Configuration Required' }}
+          </span>
+        </div>
+        <p>Real-time PostgreSQL synchronization storing scan reports, inventory assets, security findings, and customized policy baselines.</p>
+      </div>
+    </div>
+    <div class="v4-supa-right">
+      <button class="v4-btn sm" type="button" data-open-supabase-modal>Configure Connection</button>
+      <button class="v4-btn sm primary" type="button" id="supabase-quick-sync-btn">Sync to Supabase Now</button>
+      <a class="v4-btn sm" href="{{ supabase_config.dashboard_url if supabase_config else 'https://supabase.com/dashboard' }}" target="_blank" rel="noopener noreferrer">Open Dashboard &#8599;</a>
+    </div>
+  </section>
+
+  <!-- KPIs -->
+  <div class="v4-sec-head" id="metrics">
+    <div>
+      <h2 class="v4-metal v4-metal-bronze" data-text="Posture Overview">Posture Overview</h2>
+      <p>Live security telemetry across every connected provider.</p>
+    </div>
+  </div>
+  <section class="v4-kpis" aria-label="Key metrics">
+    <a class="v4-glass v4-kpi" href="{{ url_for('resources_page') }}" style="--c:#4ea8ff">
+      <div class="v4-kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/></svg></div>
+      <div><span>Monitored Assets</span><b data-count="{{ summary.resource_count }}">{{ summary.resource_count }}</b><small class="sub">Across 4 providers</small></div>
+    </a>
+    <a class="v4-glass v4-kpi" href="{{ url_for('findings_page') }}" style="--c:#d98a8a">
+      <div class="v4-kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/></svg></div>
+      <div><span>Vulnerabilities</span><b data-count="{{ summary.finding_count }}" style="color:#e4b3b3">{{ summary.finding_count }}</b><small class="sub">{{ summary.findings_by_severity.get('CRITICAL', 0) }} critical findings</small></div>
+    </a>
+    <a class="v4-glass v4-kpi" href="{{ url_for('risk_page') }}" style="--c:#d9c08a">
+      <div class="v4-kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></div>
+      <div><span>Risk Exposure</span><b><span data-count="{{ summary.average_risk|round|int }}" style="color:#e3d1a8">{{ summary.average_risk }}</span><small>/100</small></b><small class="sub">{{ summary.high_risk_count }} high-risk assets</small></div>
+    </a>
+    <a class="v4-glass v4-kpi" href="{{ url_for('remediation_page') }}" style="--c:#22d39a">
+      <div class="v4-kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <div><span>Verified Fixes</span><b data-count="{{ remediation_counts.get('VERIFIED', 0) }}" style="color:#a6e0c6">{{ remediation_counts.get('VERIFIED', 0) }}</b><small class="sub">Autonomous fix &amp; rescan</small></div>
+    </a>
+    <a class="v4-glass v4-kpi" href="{{ url_for('settings_page') if current_user.role == 'admin' else url_for('compliance_page') }}" style="--c:#c48cff">
+      <div class="v4-kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 13.7H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10.3 3V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></div>
+      <div><span>Active Baseline</span><b style="font-size:15px;color:#d6d7dc">{{ active_profile.id.replace('_', ' ')|title }}</b><small class="sub">{{ active_profile.industry }}</small></div>
+    </a>
+  </section>
+
+  <!-- MODULES -->
+  <div class="v4-sec-head" id="modules">
+    <div>
+      <h2 class="v4-metal v4-metal-bronze" data-text="Command Modules">Command Modules</h2>
+      <p>Launch any of the security workspaces.</p>
+    </div>
+    <div class="v4-tabs" role="group" aria-label="Filter modules">
+      <button type="button" aria-pressed="true" data-filter="all">All</button>
+      <button type="button" aria-pressed="false" data-filter="monitor">Monitor</button>
+      <button type="button" aria-pressed="false" data-filter="respond">Respond</button>
+      <button type="button" aria-pressed="false" data-filter="govern">Govern</button>
+    </div>
+  </div>
+  <section class="v4-modules" id="v4-module-grid">
+    <article class="v4-glass v4-card" data-group="monitor">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></div>
+        <span class="v4-chip">Live Telemetry</span>
+      </div>
+      <h3>Security Dashboard &amp; Graphs</h3>
+      <p>Executive telemetry overview with Bézier risk curves, multi-provider health wave charts, and compliance donut distributions.</p>
+      <span class="v4-idx" aria-hidden="true">01</span>
+      <a class="v4-btn primary full" href="{{ url_for('dashboard_page') }}">Open Dashboard<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="monitor">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/></svg></div>
+        <span class="v4-chip">{{ resources|length }} Monitored Assets</span>
+      </div>
+      <h3>Cloud Resource Inventory</h3>
+      <p>Inspect S3 buckets, Azure storage accounts, Meraki networks, and Cloudflare zones with single-target rescan and live verification.</p>
+      <span class="v4-idx" aria-hidden="true">02</span>
+      <a class="v4-btn primary full" href="{{ url_for('resources_page') }}">Inspect Inventory<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="respond">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/></svg></div>
+        <span class="v4-chip">{{ summary.finding_count }} Active Findings</span>
+      </div>
+      <h3>Security Threat Findings</h3>
+      <p>Misconfigurations and violations prioritized by ML severity: public S3 access, unencrypted storage, and permissive firewall rules.</p>
+      <span class="v4-idx" aria-hidden="true">03</span>
+      <a class="v4-btn primary full" href="{{ url_for('findings_page') }}">Review Findings<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="monitor">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
+        <span class="v4-chip">Index: {{ summary.average_risk }}/100</span>
+      </div>
+      <h3>Risk Scoring Matrix</h3>
+      <p>Weighted risk scoring combining network exposure, unencrypted data, and credential posture across your infrastructure.</p>
+      <span class="v4-idx" aria-hidden="true">04</span>
+      <a class="v4-btn primary full" href="{{ url_for('risk_page') }}">Analyze Risk<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="respond">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L2 10l8-8z"/></svg></div>
+        <span class="v4-chip">AI Auto-Fix Active</span>
+      </div>
+      <h3>AI-Assisted Remediation</h3>
+      <p>Autonomous fix execution with admin authorization: S3 Block Public Access, server-side encryption, and WAF protection.</p>
+      <span class="v4-idx" aria-hidden="true">05</span>
+      <a class="v4-btn primary full" href="{{ url_for('remediation_page') }}">Execute Fixes<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="govern">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+        <span class="v4-chip">CIS &amp; NIST</span>
+      </div>
+      <h3>Compliance Benchmarks</h3>
+      <p>Mappings against the CIS AWS Foundations Benchmark, NIST CSF, ISO/IEC 27001, and Cisco NSO security control checks.</p>
+      <span class="v4-idx" aria-hidden="true">06</span>
+      <a class="v4-btn primary full" href="{{ url_for('compliance_page') }}">Check Compliance<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="respond">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg></div>
+        <span class="v4-chip">ML Risk Engine</span>
+      </div>
+      <h3>Machine Learning Triage</h3>
+      <p>Pre-trained baseline risk model classifying multi-cloud risk bands with statistical confidence and continuous retraining.</p>
+      <span class="v4-idx" aria-hidden="true">07</span>
+      <a class="v4-btn primary full" href="{{ url_for('ml_page') }}">Inspect Model<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="govern">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></div>
+        <span class="v4-chip">Audit Exports</span>
+      </div>
+      <h3>Audit Reports &amp; Artifacts</h3>
+      <p>Export cryptographic scan runs, human-readable summaries, and full JSON artifacts ready for auditors and compliance teams.</p>
+      <span class="v4-idx" aria-hidden="true">08</span>
+      <a class="v4-btn primary full" href="{{ url_for('reports_page') }}">Export Reports<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="monitor">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <span class="v4-chip">Prowler CLI</span>
+      </div>
+      <h3>Prowler Security Checks</h3>
+      <p>Run and inspect deep Prowler security checks across connected cloud accounts with saved scan history.</p>
+      <span class="v4-idx" aria-hidden="true">09</span>
+      <a class="v4-btn primary full" href="{{ url_for('prowler_page') }}">Open Prowler<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    {% if current_user.role == 'admin' %}
+    <article class="v4-glass v4-card" data-group="govern">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg></div>
+        <span class="v4-chip">4 Cloud Providers</span>
+      </div>
+      <h3>Cloud Service Connections</h3>
+      <p>Encrypted credential storage and live connection testing for AWS, Microsoft Azure, Cisco Meraki, and Cloudflare.</p>
+      <span class="v4-idx" aria-hidden="true">10</span>
+      <a class="v4-btn primary full" href="{{ url_for('connections_page') }}">Manage Keys<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
+
+    <article class="v4-glass v4-card" data-group="govern">
+      <div class="v4-card-top">
+        <div class="v4-m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></div>
+        <span class="v4-chip">{{ 'Supabase Active' if supabase_config and supabase_config.configured else 'Policy Personalization' }}</span>
+      </div>
+      <h3>Company Baselines &amp; Settings</h3>
+      <p>Personalize baselines (Healthcare Strict, E-Commerce, Enterprise, Custom), sync to Supabase PostgreSQL, and manage users.</p>
+      <span class="v4-idx" aria-hidden="true">11</span>
+      <a class="v4-btn primary full" href="{{ url_for('settings_page') }}">Configure Baseline<span class="arr" aria-hidden="true">&rarr;</span></a>
+    </article>
     {% endif %}
-    <a class="button secondary" href="{{ url_for('dashboard_page') }}">
-      <span class="btn-icon">📈</span> Open Live Telemetry Graphs
-    </a>
-    <button class="button secondary" data-open-supabase-modal>
-      <span class="btn-icon" style="color:#38bdf8">⚡</span> Supabase Project Box ↗
-    </button>
-  </div>
+  </section>
 </div>
 
-<!-- DEDICATED SUPABASE CLOUD DATABASE PROJECT BOX -->
-<div class="glass-panel supa-showcase-box" style="margin-bottom:28px">
-  <div class="supa-showcase-left">
-    <div class="supa-brand-icon">⚡</div>
-    <div>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 class="supa-box-title">Supabase Cloud Database Backend</h3>
-        <span class="badge {{ 'pass' if supabase_config and supabase_config.configured else 'pending' }}">
-          {{ 'Connected: ' ~ supabase_config.project_ref if supabase_config and supabase_config.configured else 'Configuration Required' }}
-        </span>
-      </div>
-      <p class="supa-box-desc">
-        Real-time PostgreSQL database synchronization storing scan reports, inventory assets, security findings, and customized policy baselines.
-      </p>
-    </div>
-  </div>
+<script>
+(() => {
+  const spot = document.getElementById('v4-spot');
+  addEventListener('pointermove', e => {
+    if (!spot) return;
+    spot.style.setProperty('--mx', e.clientX + 'px');
+    spot.style.setProperty('--my', e.clientY + 'px');
+  });
 
-  <div class="supa-showcase-right">
-    <button class="button secondary small" data-open-supabase-modal>Configure Connection</button>
-    <button class="button primary small" id="supabase-quick-sync-btn">Sync to Supabase Now</button>
-    <a class="button secondary small" href="{{ supabase_config.dashboard_url if supabase_config else 'https://supabase.com/dashboard' }}" target="_blank" rel="noopener noreferrer">
-      Open Supabase Dashboard ↗
-    </a>
-  </div>
-</div>
+  const grid = document.getElementById('v4-module-grid');
+  if (grid) {
+    grid.addEventListener('pointermove', e => {
+      const c = e.target.closest('.v4-card');
+      if (!c) return;
+      const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      c.style.setProperty('--x', x + 'px');
+      c.style.setProperty('--y', y + 'px');
+      c.style.transform = `perspective(900px) rotateX(${(y / r.height - .5) * -6}deg) rotateY(${(x / r.width - .5) * 6}deg) translateY(-3px)`;
+    });
+    grid.addEventListener('pointerout', e => {
+      const c = e.target.closest('.v4-card');
+      if (c && !c.contains(e.relatedTarget)) c.style.transform = '';
+    });
+  }
 
-<!-- Golden Ratio KPI Summary Strip -->
-<div class="grid portal-kpis-golden" style="margin-bottom:32px">
-  <div class="glass-card kpi-glass-mini">
-    <div class="mini-glyph" style="color:#38bdf8">☁</div>
-    <div>
-      <span class="mini-label">Monitored Assets</span>
-      <b class="mini-val">{{ summary.resource_count }}</b>
-      <small class="mini-sub">Across 4 Providers</small>
-    </div>
-  </div>
+  document.querySelectorAll('.v4-tabs button').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.v4-tabs button').forEach(b => b.setAttribute('aria-pressed', b === btn));
+    const f = btn.dataset.filter;
+    grid?.querySelectorAll('.v4-card').forEach(c => c.classList.toggle('hide', f !== 'all' && c.dataset.group !== f));
+  }));
 
-  <div class="glass-card kpi-glass-mini">
-    <div class="mini-glyph" style="color:#ff3366">⚑</div>
-    <div>
-      <span class="mini-label">Vulnerabilities</span>
-      <b class="mini-val" style="color:#ff3366">{{ summary.finding_count }}</b>
-      <small class="mini-sub">{{ summary.findings_by_severity.get('CRITICAL',0) }} Critical Findings</small>
-    </div>
-  </div>
-
-  <div class="glass-card kpi-glass-mini">
-    <div class="mini-glyph" style="color:#f59e0b">▥</div>
-    <div>
-      <span class="mini-label">Risk Exposure</span>
-      <b class="mini-val" style="color:#f59e0b">{{ summary.average_risk }}<small class="risk-denom">/100</small></b>
-      <small class="mini-sub">{{ summary.high_risk_count }} High Risk Assets</small>
-    </div>
-  </div>
-
-  <div class="glass-card kpi-glass-mini">
-    <div class="mini-glyph" style="color:#10b981">✓</div>
-    <div>
-      <span class="mini-label">Verified Fixes</span>
-      <b class="mini-val" style="color:#10b981">{{ remediation_counts.get('VERIFIED',0) }}</b>
-      <small class="mini-sub">Autonomous Fix &amp; Rescan</small>
-    </div>
-  </div>
-
-  <div class="glass-card kpi-glass-mini">
-    <div class="mini-glyph" style="color:#818cf8">⚙</div>
-    <div>
-      <span class="mini-label">Active Baseline</span>
-      <b class="mini-val" style="font-size:14px;color:#818cf8" title="{{ active_profile.name }}">
-        {{ active_profile.id.replace('_', ' ')|title }}
-      </b>
-      <small class="mini-sub">{{ active_profile.industry }}</small>
-    </div>
-  </div>
-</div>
-
-<!-- 10 INTERACTIVE MODULE LAUNCH CARDS (Driving User to Pages) -->
-<div class="portal-grid-golden">
-  <!-- 1. Dashboard -->
-  <div class="glass-panel portal-hub-card" data-module="dashboard">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#00f0ff">
-        <span class="module-icon">⌂</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#00f0ff">Live Telemetry</span>
-    </div>
-    <h3 class="module-title">Security Dashboard &amp; Graphs</h3>
-    <p class="module-desc">
-      Executive telemetry overview with glowing Bézier risk curve graphs, multi-provider health wave charts, and compliance donut distributions.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('dashboard_page') }}">
-        Open Dashboard <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 2. Cloud Resources -->
-  <div class="glass-panel portal-hub-card" data-module="resources">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#10b981">
-        <span class="module-icon">☁</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#10b981">{{ resources|length }} Monitored Assets</span>
-    </div>
-    <h3 class="module-title">Cloud Resource Inventory</h3>
-    <p class="module-desc">
-      Inspect real-world S3 buckets, Azure storage accounts, Meraki networks, and Cloudflare zones with single-target rescan and live verification.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('resources_page') }}">
-        Inspect Inventory <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 3. Threat Findings -->
-  <div class="glass-panel portal-hub-card" data-module="findings">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#ff3366">
-        <span class="module-icon">⚑</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#ff3366">{{ summary.finding_count }} Active Findings</span>
-    </div>
-    <h3 class="module-title">Security Threat Findings</h3>
-    <p class="module-desc">
-      Detailed misconfigurations and security violations prioritized by ML severity: public S3 access, unencrypted storage, and permissive firewall rules.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('findings_page') }}">
-        Review Findings <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 4. Risk Matrix -->
-  <div class="glass-panel portal-hub-card" data-module="risk">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#f59e0b">
-        <span class="module-icon">▥</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#f59e0b">Index: {{ summary.average_risk }}/100</span>
-    </div>
-    <h3 class="module-title">Risk Scoring Matrix</h3>
-    <p class="module-desc">
-      Mathematical weighted risk scoring model combining network exposure, unencrypted data, and credential posture across your infrastructure.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('risk_page') }}">
-        Analyze Risk <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 5. AI Remediation -->
-  <div class="glass-panel portal-hub-card" data-module="remediation">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#00ff88">
-        <span class="module-icon">🔧</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#00ff88">AI Auto-Fix Active</span>
-    </div>
-    <h3 class="module-title">AI-Assisted Remediation</h3>
-    <p class="module-desc">
-      Autonomous fix execution with admin authorization, enabling S3 Block Public Access, server-side encryption, and WAF protection.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('remediation_page') }}">
-        Execute Fixes <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 6. Compliance & Benchmarks -->
-  <div class="glass-panel portal-hub-card" data-module="compliance">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#38bdf8">
-        <span class="module-icon">▤</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#38bdf8">CIS &amp; NIST</span>
-    </div>
-    <h3 class="module-title">Compliance Benchmarks</h3>
-    <p class="module-desc">
-      Comprehensive mappings against CIS Amazon Web Services Foundations Benchmark, NIST CSF, and NIST SP 800-53 security control checks.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('compliance_page') }}">
-        Check Compliance <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 7. ML Triage -->
-  <div class="glass-panel portal-hub-card" data-module="ml">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#818cf8">
-        <span class="module-icon">◈</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#818cf8">ML Risk Engine</span>
-    </div>
-    <h3 class="module-title">Machine Learning Triage</h3>
-    <p class="module-desc">
-      Pre-trained synthetic baseline risk model classifying multi-cloud risk bands with statistical confidence levels and continuous retraining.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('ml_page') }}">
-        Inspect Model <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 8. Reports -->
-  <div class="glass-panel portal-hub-card" data-module="reports">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#00f0ff">
-        <span class="module-icon">▧</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#00f0ff">Audit Exports</span>
-    </div>
-    <h3 class="module-title">Audit Reports &amp; Artifacts</h3>
-    <p class="module-desc">
-      Export cryptographic scan runs, human-readable ASCII summaries, and full JSON artifacts ready for auditors and security compliance teams.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('reports_page') }}">
-        Export Reports <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 9. Service Connections -->
-  <div class="glass-panel portal-hub-card" data-module="connections">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#ff9b34">
-        <span class="module-icon">⌁</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#ff9b34">4 Cloud Providers</span>
-    </div>
-    <h3 class="module-title">Cloud Service Connections</h3>
-    <p class="module-desc">
-      Secure, encrypted credential storage and live connection testing for AWS, Microsoft Azure, Cisco Meraki, and Cloudflare.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('connections_page') }}">
-        Manage Keys <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-
-  <!-- 10. Settings & Policies -->
-  <div class="glass-panel portal-hub-card" data-module="settings">
-    <div class="card-top-bar">
-      <div class="module-icon-wrap" style="--m-color:#10b981">
-        <span class="module-icon">⚙</span>
-      </div>
-      <span class="module-status-chip" style="--chip-color:#10b981">
-        {{ 'Supabase Active' if supabase_config and supabase_config.configured else 'Policy Personalization' }}
-      </span>
-    </div>
-    <h3 class="module-title">Company Baselines &amp; Settings</h3>
-    <p class="module-desc">
-      Personalize security baselines (Healthcare Strict, E-Commerce Media, Enterprise, Custom), sync to Supabase PostgreSQL, and manage users.
-    </p>
-    <div class="module-foot">
-      <a class="button primary full-btn" href="{{ url_for('settings_page') }}">
-        Configure Baseline <span class="arr">→</span>
-      </a>
-    </div>
-  </div>
-</div>
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const end = +el.dataset.count;
+    if (Number.isNaN(end)) return;
+    const t0 = performance.now();
+    const step = t => {
+      const p = Math.min((t - t0) / 900, 1);
+      el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+})();
+</script>
 {% endblock %}

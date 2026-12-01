@@ -161,6 +161,34 @@ python -m backend.security_pipeline
 Scanning uses read-only provider requests. Provider permissions and API quotas
 still apply.
 
+## Prowler provider assessments
+
+The **Prowler Checks** page can run the official Prowler CLI against AWS, Azure,
+GCP, Kubernetes, Cloudflare, GitHub, Microsoft 365, Google Workspace, Oracle
+Cloud, and Alibaba Cloud. This is a separate assessment path from the project's
+existing AWS/Azure/Meraki/Cloudflare inventory collector. Prowler findings are
+normalized into the dashboard; raw reports, which can contain sensitive
+resource details, are discarded after parsing.
+
+The official Prowler source is cloned into `.prowler-clone` and is excluded from
+this project's Git history. Install it on Windows by installing Python 3.13
+and running `install_prowler.bat`. Prowler 5.54.0 declares Python 3.10 through
+3.13 support; its executable runs in its own `.prowler-venv`, separate from the
+dashboard environment. Then restart the app with `host.bat`, open **Prowler
+Checks**, choose a provider, and run an assessment. The launcher automatically
+points the dashboard at the installed executable.
+
+Before scanning, configure that provider's normal identity on the machine
+running the dashboard. AWS uses the app's saved AWS connection or the AWS SDK
+credential chain; Azure uses its saved service principal or Azure SDK identity.
+Other Prowler providers use their standard SDK/CLI credentials, environment
+variables, or workload identity. Grant read-only permissions suitable for the
+checks you want. A successful setup only means the CLI is installed; provider
+credentials still need to be valid and authorized. The scans inspect cloud
+configuration and do not create buckets, modify resources, or apply fixes.
+
+Prowler is distributed under Apache-2.0. See the [official Prowler repository](https://github.com/prowler-cloud/prowler) and [CLI reporting guide](https://github.com/prowler-cloud/prowler/blob/master/docs/user-guide/cli/tutorials/reporting.mdx).
+
 ## Manual and AI-assisted remediation
 
 For each supported finding, an admin chooses **Manual change** or

@@ -5,9 +5,303 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}{{ page_title }}{% endblock %} · MultiCloudSecurity 2.0</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='20261126-cloud-fx-aesthetic') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='20261201-blue-theme') }}">
+  <style>
+    /* Remove left sidebar offset from ALL pages so full layout shifts left cleanly */
+    body .main-content-flow {
+      margin-left: 0 !important;
+      padding: 20px 28px 56px !important;
+      max-width: 100%;
+    }
+
+    /* Translucent top workspace navigation bar (replaces left sidebar on inner pages) */
+    .top-workspace-bar {
+      position: sticky;
+      top: 72px;
+      z-index: 14;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 10px 28px;
+      background: rgba(12, 12, 16, 0.44);
+      backdrop-filter: blur(18px) saturate(120%);
+      -webkit-backdrop-filter: blur(18px) saturate(120%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .top-workspace-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #c9cbd1;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.02);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .top-workspace-link:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .top-workspace-link.active {
+      color: #08080a;
+      background: rgba(255, 255, 255, 0.92);
+      border-color: #ffffff;
+      font-weight: 600;
+    }
+
+    .top-workspace-icon { font-size: 13px; opacity: 0.88; }
+
+    /* Unified Portal (index-v4) Theme for all remaining workspace pages */
+    body:not([data-page="portal"]) {
+      --v4-bg: #08080a;
+      --v4-glass: rgba(20, 20, 23, 0.56);
+      --v4-glass-strong: rgba(18, 18, 21, 0.88);
+      --v4-line: rgba(255, 255, 255, 0.09);
+      --v4-line-hot: rgba(255, 255, 255, 0.24);
+      --v4-text: #ececee;
+      --v4-muted: #9a9aa2;
+      --v4-silver: #c9cbd1;
+      background: var(--v4-bg) !important;
+      color: var(--v4-text) !important;
+      font-family: Inter, system-ui, -apple-system, sans-serif !important;
+    }
+
+    body:not([data-page="portal"]) .water-effect-canvas { opacity: 0.08 !important; }
+
+    .site-grid-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .site-grid-bg .site-grid {
+      position: absolute;
+      inset: -2px;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px),
+        linear-gradient(rgba(255, 255, 255, .016) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .016) 1px, transparent 1px);
+      background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+      mask-image: radial-gradient(ellipse 85% 70% at 50% 30%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 85% 70% at 50% 30%, #000 35%, transparent 100%);
+      animation: siteGridPan 60s linear infinite;
+    }
+    @keyframes siteGridPan {
+      to { background-position: 120px 120px, 120px 120px, 24px 24px, 24px 24px; }
+    }
+    .site-grid-bg .site-spot {
+      position: absolute;
+      width: 740px;
+      height: 740px;
+      border-radius: 50%;
+      left: var(--mx, 50%);
+      top: var(--my, 20%);
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(255, 255, 255, .055), transparent 60%);
+      transition: left .3s ease-out, top .3s ease-out;
+    }
+
+    body:not([data-page="portal"]) .aesthetic-header {
+      background: rgba(12, 12, 14, 0.72) !important;
+      border-bottom: 1px solid var(--v4-line) !important;
+      backdrop-filter: blur(18px) saturate(120%);
+    }
+
+    body:not([data-page="portal"]) .prowler-nav {
+      background: rgba(12, 12, 14, 0.68) !important;
+      border-right: 1px solid var(--v4-line) !important;
+      backdrop-filter: blur(16px);
+    }
+
+    body:not([data-page="portal"]) .prowler-nav-link {
+      color: var(--v4-muted) !important;
+      border-radius: 10px !important;
+    }
+    body:not([data-page="portal"]) .prowler-nav-link:hover {
+      background: rgba(255, 255, 255, 0.06) !important;
+      color: var(--v4-text) !important;
+    }
+    body:not([data-page="portal"]) .prowler-nav-link.active {
+      background: rgba(255, 255, 255, 0.1) !important;
+      color: #ffffff !important;
+      box-shadow: inset 2px 0 #ffffff !important;
+    }
+    body:not([data-page="portal"]) .prowler-nav-icon,
+    body:not([data-page="portal"]) .prowler-nav-link.active .prowler-nav-icon {
+      color: var(--v4-silver) !important;
+    }
+
+    /* Metallic Cormorant Garamond headings on inner pages */
+    body:not([data-page="portal"]) h1,
+    body:not([data-page="portal"]) h2,
+    body:not([data-page="portal"]) .brand-text b {
+      font-family: "Cormorant Garamond", serif !important;
+      font-weight: 600 !important;
+      letter-spacing: 0.01em;
+      background: linear-gradient(180deg, #ffffff 0%, #dcdde2 45%, #8c8e96 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent !important;
+    }
+
+    body:not([data-page="portal"]) h3 {
+      font-family: "Cormorant Garamond", serif !important;
+      font-weight: 600 !important;
+      color: var(--v4-text) !important;
+    }
+
+    /* Glassmorphic cards, panels, tables, and modals */
+    body:not([data-page="portal"]) .glass-panel,
+    body:not([data-page="portal"]) .glass-card,
+    body:not([data-page="portal"]) .card,
+    body:not([data-page="portal"]) .panel,
+    body:not([data-page="portal"]) .table-wrap,
+    body:not([data-page="portal"]) .modal,
+    body:not([data-page="portal"]) .assistant-panel {
+      background: var(--v4-glass) !important;
+      border: 1px solid var(--v4-line) !important;
+      border-radius: 18px !important;
+      backdrop-filter: blur(20px) saturate(120%);
+      -webkit-backdrop-filter: blur(20px) saturate(120%);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 24px 48px -30px rgba(0, 0, 0, .9) !important;
+    }
+
+    body:not([data-page="portal"]) .glass-card:hover,
+    body:not([data-page="portal"]) .glass-panel:hover {
+      border-color: var(--v4-line-hot) !important;
+    }
+
+    /* Transparent interactive buttons matching portal */
+    body:not([data-page="portal"]) .button,
+    body:not([data-page="portal"]) .button.secondary,
+    body:not([data-page="portal"]) .portal-hub-pill,
+    body:not([data-page="portal"]) .supabase-status-pill,
+    body:not([data-page="portal"]) .header-icon-btn,
+    body:not([data-page="portal"]) .logout-btn,
+    body:not([data-page="portal"]) .crumb-portal-back {
+      background: rgba(255, 255, 255, 0.03) !important;
+      border: 1px solid var(--v4-line-hot) !important;
+      color: var(--v4-text) !important;
+      border-radius: 999px !important;
+      backdrop-filter: blur(10px);
+      font-family: Inter, sans-serif !important;
+      transition: transform .15s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease !important;
+    }
+
+    body:not([data-page="portal"]) .button:hover,
+    body:not([data-page="portal"]) .button.secondary:hover,
+    body:not([data-page="portal"]) .portal-hub-pill:hover,
+    body:not([data-page="portal"]) .supabase-status-pill:hover,
+    body:not([data-page="portal"]) .header-icon-btn:hover,
+    body:not([data-page="portal"]) .logout-btn:hover,
+    body:not([data-page="portal"]) .crumb-portal-back:hover {
+      background: rgba(255, 255, 255, 0.09) !important;
+      border-color: rgba(255, 255, 255, 0.5) !important;
+      color: #ffffff !important;
+      transform: translateY(-1px);
+    }
+
+    body:not([data-page="portal"]) .button.primary {
+      background: rgba(255, 255, 255, 0.1) !important;
+      border: 1px solid rgba(255, 255, 255, 0.45) !important;
+      color: #ffffff !important;
+      box-shadow: 0 8px 24px -10px rgba(255, 255, 255, 0.25) !important;
+    }
+
+    body:not([data-page="portal"]) .button.primary:hover {
+      background: #ffffff !important;
+      border-color: #ffffff !important;
+      color: #08080a !important;
+    }
+
+    body:not([data-page="portal"]) .button.danger {
+      background: rgba(217, 138, 138, 0.1) !important;
+      border: 1px solid rgba(217, 138, 138, 0.4) !important;
+      color: #f3b5b5 !important;
+    }
+
+    body:not([data-page="portal"]) .button.danger:hover {
+      background: rgba(217, 138, 138, 0.22) !important;
+      border-color: rgba(217, 138, 138, 0.7) !important;
+    }
+
+    body:not([data-page="portal"]) .field,
+    body:not([data-page="portal"]) .select,
+    body:not([data-page="portal"]) input:not([type="checkbox"]):not([type="radio"]),
+    body:not([data-page="portal"]) select,
+    body:not([data-page="portal"]) textarea {
+      background: rgba(0, 0, 0, 0.38) !important;
+      border: 1px solid var(--v4-line) !important;
+      color: var(--v4-text) !important;
+      border-radius: 10px !important;
+    }
+
+    body:not([data-page="portal"]) .assistant-launch {
+      background: rgba(255, 255, 255, 0.08) !important;
+      border: 1px solid var(--v4-line-hot) !important;
+      color: #ffffff !important;
+      backdrop-filter: blur(14px);
+    }
+
+    /* Fix dark/black/indigo text so all labels, tables, and descriptions are clearly visible */
+    body:not([data-page="portal"]) p,
+    body:not([data-page="portal"]) li,
+    body:not([data-page="portal"]) label,
+    body:not([data-page="portal"]) td,
+    body:not([data-page="portal"]) dd,
+    body:not([data-page="portal"]) .small-text,
+    body:not([data-page="portal"]) .crumb-page-current,
+    body:not([data-page="portal"]) .flash {
+      color: #e4e6ec !important;
+    }
+
+    body:not([data-page="portal"]) .muted,
+    body:not([data-page="portal"]) .text-muted,
+    body:not([data-page="portal"]) .mini-sub,
+    body:not([data-page="portal"]) .brand-text small,
+    body:not([data-page="portal"]) th,
+    body:not([data-page="portal"]) dt {
+      color: #b6bac6 !important;
+    }
+
+    body:not([data-page="portal"]) a:not(.button):not(.top-workspace-link):not(.portal-hub-pill):not(.crumb-portal-back):not(.nav-brand) {
+      color: #93c5fd !important;
+    }
+
+    body:not([data-page="portal"]) code,
+    body:not([data-page="portal"]) pre {
+      color: #e2e8f0 !important;
+      background: rgba(255, 255, 255, 0.05) !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+    }
+
+    body:not([data-page="portal"]) table tr {
+      border-color: rgba(255, 255, 255, 0.08) !important;
+    }
+  </style>
 </head>
 <body data-page="{{ page|default('') }}">
+  {% if page != 'portal' %}
+  <div class="site-grid-bg" aria-hidden="true">
+    <div class="site-grid"></div>
+    <div class="site-spot" id="site-spot"></div>
+  </div>
+  {% endif %}
   <!-- Calming Organic Water Ripple & Fluid Wave Canvas -->
   <canvas id="water-effect-canvas" class="water-effect-canvas" aria-hidden="true"></canvas>
 
@@ -70,6 +364,18 @@
         </form>
       </div>
     </header>
+
+    {% if page != 'portal' %}
+    <nav class="top-workspace-bar" aria-label="Workspace navigation">
+      {% for key,label,icon,endpoint in navigation %}
+        {% if key not in ['connections','settings'] or current_user.role == 'admin' %}
+        <a class="top-workspace-link {% if page == key %}active{% endif %}" href="{{ url_for(endpoint) }}" {% if page == key %}aria-current="page"{% endif %}>
+          <span class="top-workspace-icon" aria-hidden="true">{{ icon }}</span><span>{{ label }}</span>
+        </a>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    {% endif %}
 
     <main class="main-content-flow">
       <!-- Golden-Ratio Breadcrumb Bar for Inner Pages (Main Page Drives Navigation) -->
@@ -171,7 +477,7 @@
   <div class="modal-backdrop" id="add-resource-modal">
     <section class="modal glass-modal" style="max-width:520px">
       <h2>Scan &amp; Add Live Cloud Resource</h2>
-      <p>Add a real-world S3 bucket or storage resource directly into the multi-cloud security engine.</p>
+      <p>Scan an existing cloud resource into your inventory. This checks access with the credentials configured for the app; it does not create a bucket in AWS.</p>
       <form id="add-resource-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div style="margin:12px 0">
@@ -197,7 +503,7 @@
         </div>
         <div class="modal-actions" style="margin-top:20px">
           <button class="button secondary" type="button" data-close-modal>Cancel</button>
-          <button class="button primary" type="submit">Scan &amp; Inspect Resource</button>
+          <button class="button primary" type="submit">Scan &amp; Add Existing Resource</button>
         </div>
       </form>
     </section>
@@ -223,7 +529,18 @@
     <span>✦</span> Cloud Assistant
   </button>
 
-  <script src="{{ url_for('static', filename='app.js', v='20261126-cloud-fx-aesthetic') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js', v='20261201-vercel-dark') }}" defer></script>
+  <script>
+    (() => {
+      const spot = document.getElementById('site-spot');
+      if (spot) {
+        addEventListener('pointermove', e => {
+          spot.style.setProperty('--mx', e.clientX + 'px');
+          spot.style.setProperty('--my', e.clientY + 'px');
+        });
+      }
+    })();
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

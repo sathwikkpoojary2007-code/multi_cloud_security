@@ -1,446 +1,1155 @@
 {% extends "base.html" %}{% block content %}
-<div class="dashboard-header-flow">
-  <div class="heading-block">
-    <div class="golden-eyebrow">
-      <span class="pulse-spark"></span> MULTI-CLOUD TELEMETRY &bull; BASELINE: <b class="baseline-highlight">{{ active_profile.name }}</b>
-    </div>
-    <h1 class="page-main-title">Multi-Cloud Security Telemetry</h1>
-    <p class="page-main-caption">Continuous multi-cloud threat posture, glowing risk telemetry curves, and autonomous verified remediation.</p>
-  </div>
+<style>
+  /* Index-v4 (1) Dashboard Telemetry Design System */
+  body[data-page="dashboard"] {
+    --d4-glass: rgba(20, 20, 23, 0.56);
+    --d4-line: rgba(255, 255, 255, 0.08);
+    --d4-line-hot: rgba(255, 255, 255, 0.2);
+    --d4-text: #ececee;
+    --d4-muted: #8d8d94;
+    --d4-ok: #9fcfb8;
+    --d4-warn: #d6c193;
+    --d4-crit: #d59a92;
+    --d4-info: #a9b8cc;
+  }
 
-  <div class="header-action-group">
-    {% if current_user.role in ['admin','operator'] %}
-      <button class="button secondary" data-open-add-resource>
-        <span class="btn-icon">+</span> Add &amp; Scan Real Bucket
-      </button>
-      <button class="button primary" data-open-scan>
-        <span class="btn-icon">↻</span> Launch Cloud Scan
-      </button>
-    {% endif %}
-  </div>
-</div>
+  #d4-sparks {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
 
-<!-- Aesthetic Golden-Ratio Company Policy & Supabase Status Bar -->
-<div class="glass-panel policy-supa-banner">
-  <div class="banner-left">
-    <span class="status-chip active-chip"><i class="chip-dot"></i> {{ active_profile.name }}</span>
-    <span class="banner-desc">{{ active_profile.description }}</span>
-  </div>
-  <div class="banner-right">
-    <a class="button secondary small" href="{{ url_for('settings_page') }}">Personalize Baseline</a>
-    <button class="button secondary small" data-open-supabase-modal>
-      <span style="color:#38bdf8">⚡</span> Supabase DB Box ↗
-    </button>
-  </div>
-</div>
+  .d4-chart-wrap {
+    position: relative;
+    border-radius: 14px;
+    padding: 10px 8px 4px;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      radial-gradient(520px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.065), transparent 60%);
+    background-size: 36px 36px, 36px 36px, 100% 100%;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition: border-color 0.25s ease;
+  }
 
-<!-- 4 Aesthetic Frosted Glass KPI Cards -->
-<div class="grid metrics-golden">
-  <article class="glass-card metric-glass blue-glass">
-    <div class="metric-top">
-      <span class="metric-tag">Cloud Assets</span>
-      <span class="metric-glyph">☁</span>
-    </div>
-    <div class="metric-num">{{ summary.resource_count }}</div>
-    <div class="metric-cloud-split">
-      {% for provider,count in summary.provider_counts.items() %}
-      <span>{{ provider|upper }} <b>{{ count }}</b></span>
-      {% else %}
-      <span>No scan data yet</span>
-      {% endfor %}
-    </div>
-  </article>
+  .d4-chart-wrap:hover {
+    border-color: rgba(255, 255, 255, 0.16);
+  }
 
-  <article class="glass-card metric-glass red-glass">
-    <div class="metric-top">
-      <span class="metric-tag">Active Findings</span>
-      <span class="metric-glyph" style="color:#ff3366">⚑</span>
-    </div>
-    <div class="metric-num" style="color:#ff3366">{{ summary.finding_count }}</div>
-    <div class="metric-cloud-split">
-      <span style="color:#ff3366">{{ summary.findings_by_severity.get('CRITICAL',0) }} Critical</span>
-      <span style="color:#f59e0b">{{ summary.findings_by_severity.get('HIGH',0) }} High</span>
-      <span>{{ summary.findings_by_severity.get('MEDIUM',0) }} Med</span>
-    </div>
-  </article>
+  .d4-mode-tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--d4-line);
+    background: rgba(255, 255, 255, 0.03);
+  }
 
-  <article class="glass-card metric-glass gold-glass">
-    <div class="metric-top">
-      <span class="metric-tag">Risk Score Index</span>
-      <span class="metric-glyph" style="color:#f59e0b">▥</span>
-    </div>
-    <div class="metric-num" style="color:#f59e0b">{{ summary.average_risk }}<small class="risk-denom">/100</small></div>
-    <div class="progress-glow" style="margin-top:10px">
-      <span style="width:{{ summary.average_risk }}%"></span>
-    </div>
-    <div class="metric-foot-note">{{ summary.high_risk_count }} High Exposure Asset(s)</div>
-  </article>
+  .d4-mode-tab {
+    border: 0;
+    background: transparent;
+    color: var(--d4-muted);
+    font: 500 11.5px Inter, sans-serif;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
 
-  <article class="glass-card metric-glass green-glass">
-    <div class="metric-top">
-      <span class="metric-tag">Verified Remediation</span>
-      <span class="metric-glyph" style="color:#10b981">✓</span>
-    </div>
-    <div class="metric-num" style="color:#10b981">{{ remediation_counts.get('VERIFIED',0) }}</div>
-    <div class="metric-cloud-split">
-      <span style="color:#10b981">{{ remediation_counts.get('VERIFIED',0) }} Verified</span>
-      <span>{{ remediation_counts.get('PENDING',0) }} Pending</span>
-      <span style="color:#ff3366">{{ remediation_counts.get('FAILED',0) }} Failed</span>
-    </div>
-  </article>
-</div>
+  .d4-mode-tab[aria-pressed="true"] {
+    background: #fff;
+    color: #08080a;
+  }
 
-<!-- PRIMARY GLOWING GRAPH: Multi-Cloud Risk & Threat Telemetry Timeline (Transparent Panel) -->
-<section class="glass-panel graph-showcase-panel" style="margin-bottom:20px">
-  <div class="panel-header-flow">
+  .d4-wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding-bottom: 48px;
+  }
+
+  /* Metallic Typography */
+  .d4-metal {
+    font-family: "Cormorant Garamond", serif !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.005em;
+    position: relative;
+    display: inline-block;
+    background: linear-gradient(180deg, #ffffff 0%, #e9eaee 18%, #a9abb3 38%, #55575e 49%, #2b2c31 51%, #8c8e96 60%, #dcdde2 78%, #ffffff 88%, #7c7e86 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    color: transparent !important;
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.1)) drop-shadow(0 8px 24px rgba(0, 0, 0, 0.6));
+  }
+
+  .d4-metal::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, 0.9) 48%, rgba(255, 255, 255, 0.15) 52%, transparent 60%);
+    background-size: 250% 100%;
+    background-position: 150% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: d4Sheen 8s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .d4-copper {
+    background: linear-gradient(180deg, #fff1e0 0%, #f0b98a 18%, #c57b43 38%, #7a3b19 49%, #3a1a0b 51%, #a8673a 60%, #e8a574 78%, #fff1e0 88%, #8a4a25 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+  }
+  .d4-copper::after {
+    background: linear-gradient(110deg, transparent 38%, rgba(255, 214, 170, 0.9) 48%, rgba(255, 214, 170, 0.15) 52%, transparent 60%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  .d4-beige {
+    background: linear-gradient(180deg, #fbf4e6 0%, #e6d3b3 18%, #b89a72 38%, #6e5a40 49%, #2e2418 51%, #9c8258 60%, #dcc7a4 78%, #fbf4e6 88%, #7d6a4c 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+  }
+  .d4-beige::after {
+    background: linear-gradient(110deg, transparent 38%, rgba(255, 246, 228, 0.9) 48%, rgba(255, 246, 228, 0.15) 52%, transparent 60%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  .d4-gold {
+    background: linear-gradient(180deg, #fff6d6 0%, #f1d58a 18%, #c9a04a 38%, #7a5a1c 49%, #2a1d07 51%, #b8891f 60%, #f3d27a 78%, #fff6d6 88%, #8a6522 100%) !important;
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+  }
+  .d4-gold::after {
+    background: linear-gradient(110deg, transparent 38%, rgba(255, 240, 190, 0.9) 48%, rgba(255, 240, 190, 0.15) 52%, transparent 60%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  @keyframes d4Sheen {
+    0%, 60% { background-position: 150% 0; }
+    100% { background-position: -60% 0; }
+  }
+
+  .d4-eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--d4-muted);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .d4-eyebrow b { color: var(--d4-text); font-weight: 500; }
+  .d4-rule { width: 28px; height: 1px; background: linear-gradient(90deg, transparent, #c9cbd1); }
+
+  /* Glass Panels */
+  .d4-glass {
+    background: var(--d4-glass);
+    border: 1px solid var(--d4-line);
+    border-radius: 18px;
+    backdrop-filter: blur(16px) saturate(115%);
+    -webkit-backdrop-filter: blur(16px) saturate(115%);
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .d4-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(420px circle at var(--x, -200px) var(--y, -200px), rgba(255, 255, 255, 0.06), transparent 45%);
+  }
+
+  .d4-glass:hover { border-color: rgba(255, 255, 255, 0.16); }
+
+  /* Header */
+  .d4-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding: 18px 0 24px;
+  }
+
+  .d4-head h1 {
+    font-size: clamp(36px, 5vw, 60px);
+    line-height: 1.02;
+    margin: 12px 0 10px;
+  }
+
+  .d4-head p {
+    max-width: 580px;
+    color: var(--d4-muted) !important;
+    font-size: 14.5px;
+    margin: 0;
+  }
+
+  .d4-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .d4-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+  }
+
+  .d4-banner-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .d4-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--d4-line-hot);
+    font-size: 12px;
+    color: var(--d4-text);
+  }
+  .d4-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--d4-ok); }
+  .d4-banner-desc { color: var(--d4-muted); font-size: 13px; }
+  .d4-banner-right { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* KPIs */
+  .d4-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  .d4-kpi {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .d4-kpi-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--d4-muted);
+  }
+
+  .d4-kpi-num {
+    font-family: "Cormorant Garamond", serif;
+    font-size: 50px;
+    line-height: 1;
+  }
+
+  .d4-kpi-num small {
+    font-size: 18px;
+    color: var(--d4-muted);
+    font-family: Inter, sans-serif;
+    margin-left: 4px;
+  }
+
+  .d4-kpi-split {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--d4-muted);
+  }
+
+  .d4-kpi-split b { color: var(--d4-text); font-weight: 500; }
+
+  .d4-metal-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+  }
+
+  .d4-metal-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #5d5f66, #e9eaee 40%, #8c8e96 60%, #fff 80%, #7c7e86);
+    transition: width 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Panels */
+  .d4-panel { padding: 22px 24px; margin-bottom: 20px; }
+  .d4-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+
+  .d4-panel-title { font-size: 26px; line-height: 1.1; margin: 0; }
+  .d4-panel-title.sm { font-size: 22px; }
+  .d4-caption { color: var(--d4-muted) !important; font-size: 12.5px; margin: 4px 0 0; }
+
+  .d4-legend-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .d4-legend-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--d4-muted);
+    padding: 5px 10px;
+    border: 1px solid var(--d4-line);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: 0.2s;
+    background: none;
+    font-family: inherit;
+  }
+  .d4-legend-pill i { width: 14px; height: 1.5px; background: var(--l); display: inline-block; }
+  .d4-legend-pill[aria-pressed="false"] { opacity: 0.35; }
+
+  /* Main SVG Chart */
+  .d4-chart-wrap { position: relative; }
+  #d4-risk-svg { width: 100%; height: 270px; display: block; overflow: visible; }
+  .d4-tip {
+    position: absolute;
+    pointer-events: none;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(14, 14, 16, 0.9);
+    border: 1px solid var(--d4-line-hot);
+    backdrop-filter: blur(10px);
+    font-size: 12px;
+    opacity: 0;
+    transform: translate(-50%, -110%);
+    transition: opacity 0.15s;
+    white-space: nowrap;
+  }
+  .d4-tip b { font-family: "Cormorant Garamond", serif; font-size: 20px; font-weight: 500; display: block; line-height: 1; color: #fff; }
+  .d4-draw { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); animation: d4Draw 2.2s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+  @keyframes d4Draw { to { stroke-dashoffset: 0; } }
+
+  /* Secondary Row */
+  .d4-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .d4-row2 .d4-panel { margin-bottom: 0; }
+
+  .d4-prov {
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-end;
+    gap: 14px;
+    height: 210px;
+    padding-top: 6px;
+  }
+
+  .d4-pcol {
+    flex: 1;
+    max-width: 68px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+  }
+
+  .d4-pcol .val { font-family: "Cormorant Garamond", serif; font-size: 22px; line-height: 1; }
+  .d4-ptrack {
+    flex: 1;
+    min-height: 135px;
+    width: 100%;
+    position: relative;
+    border-radius: 6px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+    border: 1px solid var(--d4-line);
+    overflow: hidden;
+  }
+
+  .d4-pfill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 5px 5px 0 0;
+    transition: height 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    background:
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, #3e4046 0%, #a9abb3 18%, #f4f4f6 34%, #8c8e96 50%, #d8d9de 68%, #55575e 86%, #2b2c31 100%);
+  }
+
+  .d4-pfill.copper-bar {
+    background:
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, #3a1a0b 0%, #a8673a 18%, #f6c9a0 34%, #c57b43 50%, #e8a574 68%, #7a3b19 86%, #3a1a0b 100%);
+  }
+
+  .d4-pfill::before {
+    content: "";
+    position: absolute;
+    left: -60%;
+    top: 0;
+    bottom: 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+    transform: skewX(-18deg);
+    animation: d4BarSheen 6s ease-in-out infinite;
+  }
+
+  @keyframes d4BarSheen {
+    0%, 70% { left: -60%; }
+    100% { left: 130%; }
+  }
+
+  .d4-pcol .name { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--d4-muted); }
+  .d4-prov-legend { display: flex; gap: 14px; margin-top: 14px; font-size: 11px; color: var(--d4-muted); }
+  .d4-prov-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+  /* Findings breakdown + Donut */
+  .d4-fb { display: flex; flex-direction: column; gap: 14px; }
+  .d4-fb-meta { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 6px; }
+  .d4-fb-meta span { display: flex; align-items: center; gap: 8px; color: var(--d4-text); }
+  .d4-fb-meta i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); display: inline-block; }
+  .d4-fb-meta b { font-family: "Cormorant Garamond", serif; font-size: 18px; font-weight: 500; line-height: 1; }
+  .d4-fb-track { height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+  .d4-fb-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #55575e, var(--c) 70%, #fff); }
+
+  .d4-donut-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--d4-line);
+  }
+  .d4-donut { width: 86px; height: 86px; border-radius: 50%; position: relative; flex: none; }
+  .d4-donut::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #101013; }
+  .d4-donut-c { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .d4-donut-c b { font-family: "Cormorant Garamond", serif; font-size: 24px; font-weight: 500; line-height: 1; color: #fff; }
+  .d4-donut-c small { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--d4-muted); }
+  .d4-legend { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .d4-legend-row { display: flex; justify-content: space-between; color: var(--d4-muted); }
+  .d4-legend-row b { color: var(--d4-text); font-weight: 500; }
+  .d4-legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 8px; }
+
+  /* Tables */
+  .d4-tables { display: grid; gap: 20px; margin-bottom: 20px; }
+  .d4-table-card { padding: 0; }
+  .d4-table-card .d4-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--d4-line);
+  }
+  .d4-table-scroll { overflow-x: auto; }
+  .d4-table-card table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .d4-table-card th {
+    text-align: left;
+    font-weight: 500;
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--d4-muted) !important;
+    padding: 12px 22px;
+    border-bottom: 1px solid var(--d4-line);
+    white-space: nowrap;
+  }
+  .d4-table-card td {
+    padding: 13px 22px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    white-space: nowrap;
+    color: #d4d6dc !important;
+  }
+  .d4-table-card tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+  .d4-table-card tbody tr:last-child td { border-bottom: none; }
+
+  .d4-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 20px 24px;
+    margin-top: 8px;
+  }
+  .d4-footer span { color: var(--d4-muted); font-size: 13px; }
+
+  @media (max-width: 1024px) {
+    .d4-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .d4-row2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .d4-kpis { grid-template-columns: 1fr; }
+    #d4-risk-svg { height: 220px; }
+  }
+</style>
+
+<canvas id="d4-sparks" aria-hidden="true"></canvas>
+
+<div class="d4-wrap">
+  <header class="d4-head">
     <div>
-      <h2 class="panel-main-title">Multi-Cloud Risk &amp; Threat Telemetry Timeline</h2>
-      <p class="panel-caption">Real-time normalized risk curve across active cloud providers with glowing Bézier interpolation.</p>
+      <div class="d4-eyebrow"><span class="d4-rule"></span>Multi-Cloud Telemetry &middot; Baseline <b>{{ active_profile.name }}</b></div>
+      <h1>
+        <span class="d4-metal" data-text="Multi-Cloud Security">Multi-Cloud Security</span><br>
+        <span class="d4-metal d4-copper" data-text="Telemetry">Telemetry</span>
+      </h1>
+      <p>Continuous multi-cloud threat posture, precise risk telemetry, and autonomous verified remediation.</p>
     </div>
-    <div class="graph-legend-pills">
-      <span class="legend-pill" style="--l-color:#00f0ff"><i class="l-dot"></i> Live Risk Index</span>
-      <span class="legend-pill" style="--l-color:#10b981"><i class="l-dot"></i> Baseline Target</span>
-      <span class="legend-pill" style="--l-color:#ff3366"><i class="l-dot"></i> Critical Threshold (70+)</span>
+
+    <div class="d4-actions">
+      {% if current_user.role in ['admin', 'operator'] %}
+        <button class="button secondary" type="button" data-open-add-resource>+ Add &amp; Scan Real Bucket</button>
+        <button class="button primary" type="button" data-open-scan>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          Launch Cloud Scan
+        </button>
+      {% endif %}
     </div>
+  </header>
+
+  <section class="d4-glass d4-banner" aria-label="Active policy">
+    <div class="d4-banner-left">
+      <span class="d4-chip"><span class="d4-dot"></span> {{ active_profile.name }}</span>
+      <span class="d4-banner-desc">{{ active_profile.description }}</span>
+    </div>
+    <div class="d4-banner-right">
+      {% if current_user.role == 'admin' %}
+        <a class="button secondary small" href="{{ url_for('settings_page') }}">Personalize Baseline</a>
+      {% endif %}
+      <button class="button secondary small" type="button" data-open-supabase-modal>Supabase DB Box &#8599;</button>
+    </div>
+  </section>
+
+  <!-- 4 Metallic KPI Cards -->
+  <section class="d4-kpis" aria-label="Key metrics">
+    <article class="d4-glass d4-kpi">
+      <div class="d4-kpi-top">
+        Cloud Assets
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9cbd1" stroke-width="1.4" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>
+      </div>
+      <div class="d4-kpi-num d4-metal" data-count="{{ summary.resource_count }}">{{ summary.resource_count }}</div>
+      <div class="d4-kpi-split">
+        {% for provider, count in summary.provider_counts.items() %}
+          <span>{{ provider|upper }} <b>{{ count }}</b></span>
+        {% else %}
+          <span>No scan data yet</span>
+        {% endfor %}
+      </div>
+    </article>
+
+    <article class="d4-glass d4-kpi">
+      <div class="d4-kpi-top">
+        Active Findings
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9cbd1" stroke-width="1.4" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
+      </div>
+      <div class="d4-kpi-num d4-metal" data-count="{{ summary.finding_count }}">{{ summary.finding_count }}</div>
+      <div class="d4-kpi-split">
+        <span style="color:var(--d4-crit)">{{ summary.findings_by_severity.get('CRITICAL', 0) }} Critical</span>
+        <span style="color:var(--d4-warn)">{{ summary.findings_by_severity.get('HIGH', 0) }} High</span>
+        <span>{{ summary.findings_by_severity.get('MEDIUM', 0) }} Med</span>
+      </div>
+    </article>
+
+    <article class="d4-glass d4-kpi">
+      <div class="d4-kpi-top">
+        Risk Score Index
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9cbd1" stroke-width="1.4" aria-hidden="true"><path d="M3 20h18"/><path d="M6 16v-4M11 16V8M16 16v-6M21 16V5"/></svg>
+      </div>
+      <div class="d4-kpi-num d4-metal d4-copper"><span data-count="{{ summary.average_risk|round|int }}">{{ summary.average_risk }}</span><small>/100</small></div>
+      <div class="d4-metal-track"><span style="width:{{ [summary.average_risk, 100]|min }}%"></span></div>
+      <div class="d4-kpi-split">{{ summary.high_risk_count }} High Exposure Asset(s)</div>
+    </article>
+
+    <article class="d4-glass d4-kpi">
+      <div class="d4-kpi-top">
+        Verified Remediation
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9cbd1" stroke-width="1.4" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+      </div>
+      <div class="d4-kpi-num d4-metal" data-count="{{ remediation_counts.get('VERIFIED', 0) }}">{{ remediation_counts.get('VERIFIED', 0) }}</div>
+      <div class="d4-kpi-split">
+        <span style="color:var(--d4-ok)">{{ remediation_counts.get('VERIFIED', 0) }} Verified</span>
+        <span>{{ remediation_counts.get('PENDING', 0) }} Pending</span>
+        <span style="color:var(--d4-crit)">{{ remediation_counts.get('FAILED', 0) }} Failed</span>
+      </div>
+    </article>
+  </section>
+
+  <!-- PRIMARY CHART -->
+  <section class="d4-glass d4-panel" aria-labelledby="t-timeline">
+    <div class="d4-panel-head">
+      <div>
+        <h2 id="t-timeline" class="d4-panel-title d4-metal" data-text="Risk &amp; Threat Telemetry Timeline">Risk &amp; Threat Telemetry Timeline</h2>
+        <p class="d4-caption">Live normalized risk curve computed from your active cloud inventory. Hover to inspect each point.</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+        <div class="d4-mode-tabs" role="group" aria-label="Graph data mode">
+          <button class="d4-mode-tab" type="button" aria-pressed="true" data-graph-mode="timeline">Posture Curve</button>
+          <button class="d4-mode-tab" type="button" aria-pressed="false" data-graph-mode="providers">By Provider</button>
+          <button class="d4-mode-tab" type="button" aria-pressed="false" data-graph-mode="assets">Top Assets</button>
+        </div>
+        <div class="d4-legend-pills">
+          <button class="d4-legend-pill" type="button" aria-pressed="true" data-series="live" style="--l:#e9eaee"><i></i>Live Risk Index</button>
+          <button class="d4-legend-pill" type="button" aria-pressed="true" data-series="base" style="--l:var(--d4-ok)"><i></i>Baseline Target</button>
+          <button class="d4-legend-pill" type="button" aria-pressed="true" data-series="crit" style="--l:var(--d4-crit)"><i></i>Critical Threshold (70+)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="d4-chart-wrap" id="d4-chart-wrap">
+      <svg id="d4-risk-svg" viewBox="0 0 920 255" preserveAspectRatio="none" style="width:100%;height:285px;display:block;overflow:visible" role="img" aria-label="Multi-cloud risk timeline">
+        <defs>
+          <linearGradient id="d4LineMetal" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="840" y2="0">
+            <stop offset="0%" stop-color="#9ca3af"/>
+            <stop offset="25%" stop-color="#f8fafc"/>
+            <stop offset="50%" stop-color="#cbd5e1"/>
+            <stop offset="75%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#f0b98a"/>
+          </linearGradient>
+          <linearGradient id="d4SheenGrad" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="840" y2="0">
+            <stop offset="0%" stop-color="#fff" stop-opacity="0"/>
+            <stop offset="50%" stop-color="#fff" stop-opacity=".95"/>
+            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+            <animate attributeName="x1" values="-400;840" dur="4.5s" repeatCount="indefinite"/>
+            <animate attributeName="x2" values="0;1240" dur="4.5s" repeatCount="indefinite"/>
+          </linearGradient>
+          <linearGradient id="d4AreaMetal" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="200">
+            <stop offset="0%" stop-color="#e2e8f0" stop-opacity=".26"/>
+            <stop offset="65%" stop-color="#94a3b8" stop-opacity=".08"/>
+            <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g id="d4-chart-grid"></g>
+        <line x1="56" y1="20" x2="56" y2="200" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+        <text x="12" y="110" fill="#9ca3af" font-size="9" font-family="Inter,sans-serif" letter-spacing="1.8" text-anchor="middle" transform="rotate(-90 12 110)">RISK SCORE (0-100)</text>
+        <g id="d4-ylabels"></g>
+        <line x1="56" y1="200" x2="900" y2="200" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+        <text id="d4-x-title" x="478" y="246" fill="#9ca3af" font-size="9" font-family="Inter,sans-serif" letter-spacing="1.8" text-anchor="middle">SECURITY POSTURE STAGES</text>
+        <g data-layer="crit">
+          <line x1="40" y1="74" x2="900" y2="74" id="d4-crit-line" stroke="rgba(213,154,146,.55)" stroke-dasharray="3 5" stroke-width="1"/>
+          <text id="d4-crit-text" x="900" y="68" fill="#d59a92" font-size="9.5" text-anchor="end" font-family="Inter,sans-serif" letter-spacing="1.5">CRITICAL THRESHOLD (70)</text>
+        </g>
+        <g>
+          <line x1="40" y1="137" x2="900" y2="137" id="d4-med-line" stroke="rgba(255,255,255,.15)" stroke-dasharray="3 5" stroke-width="1"/>
+          <text id="d4-med-text" x="900" y="131" fill="#9ca3af" font-size="9.5" text-anchor="end" font-family="Inter,sans-serif" letter-spacing="1.5">MEDIUM EXPOSURE (35)</text>
+        </g>
+        <g data-layer="base">
+          <line x1="40" y1="200" x2="900" y2="200" id="d4-base-line" stroke="rgba(159,207,184,.5)" stroke-width="1"/>
+          <text id="d4-base-text" x="900" y="194" fill="#9fcfb8" font-size="9.5" text-anchor="end" font-family="Inter,sans-serif" letter-spacing="1.5">HARDENED BASELINE (0)</text>
+        </g>
+        <g data-layer="live">
+          <path id="d4-area" d="M 40,92 C 180,105 310,118 440,128 C 570,142 700,152 840,{{ [200 - (summary.average_risk * 1.8), 20]|max|round|int }} L 840,200 L 40,200 Z" fill="url(#d4AreaMetal)"/>
+          <path id="d4-line" d="M 40,92 C 180,105 310,118 440,128 C 570,142 700,152 840,{{ [200 - (summary.average_risk * 1.8), 20]|max|round|int }}" fill="none" stroke="url(#d4LineMetal)" stroke-width="2.6" stroke-linecap="round" style="filter:drop-shadow(0 0 6px rgba(240,185,138,0.45))"/>
+          <path id="d4-line-sheen" d="M 40,92 C 180,105 310,118 440,128 C 570,142 700,152 840,{{ [200 - (summary.average_risk * 1.8), 20]|max|round|int }}" fill="none" stroke="url(#d4SheenGrad)" stroke-width="2.6" stroke-linecap="round" opacity=".85"/>
+          <g id="d4-nodes"></g>
+        </g>
+        <line id="d4-cross" y1="20" y2="200" stroke="rgba(255,255,255,.35)" stroke-width="1" stroke-dasharray="2 3" opacity="0"/>
+        <g id="d4-xlabels"></g>
+        <rect id="d4-hit" x="56" y="0" width="844" height="235" fill="transparent" style="cursor:crosshair"/>
+      </svg>
+      <div class="d4-tip" id="d4-tip" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- SECONDARY ROW -->
+  <div class="d4-row2">
+    <section class="d4-glass d4-panel" aria-labelledby="t-prov">
+      <div class="d4-panel-head">
+        <div>
+          <h2 id="t-prov" class="d4-panel-title sm d4-metal d4-beige" data-text="Provider Risk Telemetry">Provider Risk Telemetry</h2>
+          <p class="d4-caption">Normalized risk index per active account</p>
+        </div>
+        <a class="button secondary small" href="{{ url_for('risk_page') }}">View Risk Matrix</a>
+      </div>
+
+      <div class="d4-prov">
+        {% for provider in providers %}
+        <div class="d4-pcol" title="{{ provider.name|upper }} risk {{ provider.risk }}/100">
+          <b class="val d4-metal {{ 'd4-copper' if provider.risk >= 70 else '' }}">{{ provider.risk }}</b>
+          <div class="d4-ptrack">
+            <div class="d4-pfill {{ 'copper-bar' if provider.risk >= 70 else '' }}" style="height:{{ [provider.risk, 100]|min }}%"></div>
+          </div>
+          <span class="name">{{ provider.name }}</span>
+        </div>
+        {% else %}
+        <div class="empty">Run a scan to generate provider metrics.</div>
+        {% endfor %}
+      </div>
+
+      <div class="d4-prov-legend">
+        <span><i style="background:linear-gradient(90deg,#55575e,#f4f4f6,#8c8e96)"></i>Below 70</span>
+        <span><i style="background:linear-gradient(90deg,#7a3b19,#f6c9a0,#c57b43)"></i>Critical 70+</span>
+      </div>
+    </section>
+
+    <section class="d4-glass d4-panel" aria-labelledby="t-find">
+      <div class="d4-panel-head">
+        <div>
+          <h2 id="t-find" class="d4-panel-title sm d4-metal d4-beige" data-text="Findings Breakdown">Findings Breakdown</h2>
+          <p class="d4-caption">Classified by severity and urgency</p>
+        </div>
+        <a class="button secondary small" href="{{ url_for('findings_page') }}">All Findings</a>
+      </div>
+
+      {% set total_f = [summary.finding_count, 1]|max %}
+      <div class="d4-fb">
+        <div>
+          <div class="d4-fb-meta"><span><i style="--c:var(--d4-crit)"></i>Critical Threat</span><b>{{ summary.findings_by_severity.get('CRITICAL', 0) }}</b></div>
+          <div class="d4-fb-track"><div class="d4-fb-fill" style="width:{{ (summary.findings_by_severity.get('CRITICAL',0) / total_f * 100)|int }}%;--c:var(--d4-crit)"></div></div>
+        </div>
+        <div>
+          <div class="d4-fb-meta"><span><i style="--c:var(--d4-warn)"></i>High Exposure</span><b>{{ summary.findings_by_severity.get('HIGH', 0) }}</b></div>
+          <div class="d4-fb-track"><div class="d4-fb-fill" style="width:{{ (summary.findings_by_severity.get('HIGH',0) / total_f * 100)|int }}%;--c:var(--d4-warn)"></div></div>
+        </div>
+        <div>
+          <div class="d4-fb-meta"><span><i style="--c:var(--d4-info)"></i>Medium Configuration</span><b>{{ summary.findings_by_severity.get('MEDIUM', 0) }}</b></div>
+          <div class="d4-fb-track"><div class="d4-fb-fill" style="width:{{ (summary.findings_by_severity.get('MEDIUM',0) / total_f * 100)|int }}%;--c:var(--d4-info)"></div></div>
+        </div>
+        <div>
+          <div class="d4-fb-meta"><span><i style="--c:var(--d4-ok)"></i>Low / Informational</span><b>{{ summary.findings_by_severity.get('LOW', 0) }}</b></div>
+          <div class="d4-fb-track"><div class="d4-fb-fill" style="width:{{ (summary.findings_by_severity.get('LOW',0) / total_f * 100)|int }}%;--c:var(--d4-ok)"></div></div>
+        </div>
+      </div>
+
+      <div class="d4-donut-row">
+        <div class="d4-donut" style="background:conic-gradient(#9fcfb8 0 {{ secure_percent }}%,#d59a92 {{ secure_percent }}% {{ risk_percent_end }}%,rgba(255,255,255,.14) {{ risk_percent_end }}% 100%)">
+          <div class="d4-donut-c"><b>{{ summary.resource_count }}</b><small>Assets</small></div>
+        </div>
+        <div class="d4-legend">
+          <div class="d4-legend-row"><span><i class="d4-legend-dot" style="background:#9fcfb8"></i>Pass</span><b>{{ secure_count }}</b></div>
+          <div class="d4-legend-row"><span><i class="d4-legend-dot" style="background:#d59a92"></i>At Risk</span><b>{{ at_risk_count }}</b></div>
+          <div class="d4-legend-row"><span><i class="d4-legend-dot" style="background:rgba(255,255,255,.25)"></i>Pending</span><b>{{ unknown_count }}</b></div>
+        </div>
+      </div>
+    </section>
   </div>
 
-  <!-- Responsive Glowing SVG Chart -->
-  <div class="glowing-chart-container">
-    <svg id="glowing-risk-svg" viewBox="0 0 920 220" preserveAspectRatio="none" class="glowing-svg-element">
-      <defs>
-        <!-- Glowing Line Filter -->
-        <filter id="cyanGlow" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="4" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-        <!-- Shaded Area Gradient -->
-        <linearGradient id="riskAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.32" />
-          <stop offset="65%" stop-color="#10b981" stop-opacity="0.10" />
-          <stop offset="100%" stop-color="#040711" stop-opacity="0.0" />
-        </linearGradient>
-        <!-- Glowing Curve Stroke Gradient -->
-        <linearGradient id="riskLineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#38bdf8" />
-          <stop offset="45%" stop-color="#00ff88" />
-          <stop offset="85%" stop-color="#00f0ff" />
-          <stop offset="100%" stop-color="#a855f7" />
-        </linearGradient>
-      </defs>
+  <!-- TABLES -->
+  <div class="d4-tables">
+    <section class="d4-glass d4-table-card" aria-labelledby="t-inv">
+      <div class="d4-card-head">
+        <div>
+          <h2 id="t-inv" class="d4-panel-title sm d4-metal d4-gold" data-text="Monitored Cloud Resource Inventory Table">Monitored Cloud Resource Inventory Table</h2>
+          <p class="d4-caption">Real-time posture across active multi-cloud inventory</p>
+        </div>
+        <a class="button secondary small" href="{{ url_for('resources_page') }}">View Full Inventory &rarr;</a>
+      </div>
+      <div class="d4-table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Resource Identifier</th>
+              <th>Cloud Provider</th>
+              <th>Resource Type</th>
+              <th>Risk Score</th>
+              <th>Active Findings</th>
+              <th>Posture Status</th>
+              <th>Remediation Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for resource in resources[:10] %}
+            <tr>
+              <td class="resource-id" title="{{ resource.resource_id }}">
+                <b style="color:#fff;font-weight:500">{{ resource.resource_id }}</b>
+                {% if resource.is_demo %}<span class="badge pending" style="margin-left:4px">DEMO</span>{% endif %}
+              </td>
+              <td><span class="provider-pill">{{ resource.provider }}</span></td>
+              <td>{{ resource.resource_type }}</td>
+              <td>
+                <span class="risk-pill risk-{{ resource.ml_assessment.risk_band|lower if resource.ml_assessment else 'low' }}">
+                  {{ resource.risk_score if resource.risk_score is not none else '—' }} / 100
+                </span>
+              </td>
+              <td>
+                <span class="severity {{ 'critical' if resource.findings|length >= 2 else 'medium' if resource.findings|length == 1 else 'low' }}">
+                  {{ resource.findings|length }} Finding(s)
+                </span>
+              </td>
+              <td>
+                <span class="status {{ 'atrisk' if resource.posture == 'AT RISK' else 'secure' if resource.posture == 'SECURE' else 'unknown' }}">
+                  {{ resource.posture }}
+                </span>
+              </td>
+              <td>
+                <a class="button secondary small" href="{{ url_for('resource_detail', provider=resource.provider, resource_id=resource.resource_id) }}">
+                  Inspect &amp; Fix &rarr;
+                </a>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty">No resources recorded. Click "Launch Cloud Scan" to populate.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-      <!-- Background Grid Lines -->
-      <line x1="40" y1="35" x2="900" y2="35" stroke="rgba(255,51,102,0.22)" stroke-dasharray="4 4" stroke-width="1"/>
-      <text x="895" y="30" fill="#ff3366" font-size="9" text-anchor="end" font-family="'DM Sans',sans-serif">CRITICAL THRESHOLD (70)</text>
+    <section class="d4-glass d4-table-card" aria-labelledby="t-threat">
+      <div class="d4-card-head">
+        <div>
+          <h2 id="t-threat" class="d4-panel-title sm d4-metal" data-text="Active Security Threat Findings Table">Active Security Threat Findings Table</h2>
+          <p class="d4-caption">Prioritized by ML vulnerability engine and company baseline compliance</p>
+        </div>
+        <a class="button secondary small" href="{{ url_for('findings_page') }}">View All Findings &rarr;</a>
+      </div>
+      <div class="d4-table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Rule ID</th>
+              <th>Finding Title</th>
+              <th>Target Resource</th>
+              <th>Provider</th>
+              <th>Recommended Action</th>
+              <th>Remediation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for finding in findings[:8] %}
+            <tr>
+              <td><span class="severity {{ finding.severity|lower }}">{{ finding.severity }}</span></td>
+              <td><code class="rule-code">{{ finding.rule }}</code></td>
+              <td style="color:#fff;font-weight:500">{{ finding.title }}</td>
+              <td class="resource-id" title="{{ finding.resource_id }}">{{ finding.resource_id }}</td>
+              <td><span class="provider-pill">{{ finding.provider }}</span></td>
+              <td style="max-width:260px;white-space:normal">
+                <span class="muted small-text">{{ finding.recommendation.title if finding.recommendation else 'Review cloud configuration' }}</span>
+              </td>
+              <td>
+                {% if finding.can_fix %}
+                  <a class="button primary small" href="{{ finding.resource_url }}">Review &amp; Fix</a>
+                {% else %}
+                  <a class="button secondary small" href="{{ finding.resource_url }}">Inspect</a>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty">No active security findings detected. Infrastructure passes active baseline.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-      <line x1="40" y1="100" x2="900" y2="100" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" stroke-width="1"/>
-      <text x="895" y="95" fill="#8ca3ba" font-size="9" text-anchor="end" font-family="'DM Sans',sans-serif">MEDIUM EXPOSURE (35)</text>
-
-      <line x1="40" y1="185" x2="900" y2="185" stroke="rgba(16,185,129,0.22)" stroke-width="1"/>
-      <text x="895" y="180" fill="#10b981" font-size="9" text-anchor="end" font-family="'DM Sans',sans-serif">HARDENED BASELINE (0)</text>
-
-      <!-- Shaded Glowing Area Fill -->
-      <path id="risk-chart-area" d="M 40,185 C 120,170 180,85 280,75 C 380,65 440,130 540,115 C 640,100 720,40 820,{{ [185 - (summary.average_risk * 1.5), 35]|max }} L 820,185 Z" fill="url(#riskAreaGrad)"></path>
-
-      <!-- Glowing Bézier Smooth Curve Line -->
-      <path id="risk-chart-line" d="M 40,185 C 120,170 180,85 280,75 C 380,65 440,130 540,115 C 640,100 720,40 820,{{ [185 - (summary.average_risk * 1.5), 35]|max }}" fill="none" stroke="url(#riskLineGrad)" stroke-width="3.5" filter="url(#cyanGlow)" stroke-linecap="round"></path>
-
-      <!-- Pulsating Glowing Node Markers -->
-      <g transform="translate(280, 75)" class="glowing-node">
-        <circle r="7" fill="none" stroke="#00ff88" stroke-width="1.5" opacity="0.6"/>
-        <circle r="3.5" fill="#00ff88"/>
-      </g>
-      <g transform="translate(540, 115)" class="glowing-node">
-        <circle r="7" fill="none" stroke="#00f0ff" stroke-width="1.5" opacity="0.6"/>
-        <circle r="3.5" fill="#00f0ff"/>
-      </g>
-      <g transform="translate(820, {{ [185 - (summary.average_risk * 1.5), 35]|max }})" class="glowing-node active-node">
-        <circle r="9" fill="none" stroke="#38bdf8" stroke-width="2">
-          <animate attributeName="r" values="7;13;7" dur="2.2s" repeatCount="indefinite"/>
-          <animate attributeName="opacity" values="0.8;0.1;0.8" dur="2.2s" repeatCount="indefinite"/>
-        </circle>
-        <circle r="4.5" fill="#38bdf8" filter="url(#cyanGlow)"/>
-      </g>
-
-      <!-- Axis Labels -->
-      <text x="40" y="210" fill="#64748b" font-size="9" font-family="'DM Sans',sans-serif">Initial Scan</text>
-      <text x="280" y="210" fill="#64748b" font-size="9" font-family="'DM Sans',sans-serif">Policy Assigned</text>
-      <text x="540" y="210" fill="#64748b" font-size="9" font-family="'DM Sans',sans-serif">Automated Fixes</text>
-      <text x="820" y="210" fill="#00ff88" font-size="9" font-weight="700" font-family="'DM Sans',sans-serif">Current State ({{ summary.average_risk }})</text>
-    </svg>
+    <section class="d4-glass d4-table-card" aria-labelledby="t-bench">
+      <div class="d4-card-head">
+        <div>
+          <h2 id="t-bench" class="d4-panel-title sm d4-metal" data-text="Compliance Benchmark Controls Table">Compliance Benchmark Controls Table</h2>
+          <p class="d4-caption">Evaluated against CIS Amazon Web Services Foundations Benchmark and NIST SP 800-53</p>
+        </div>
+        <a class="button secondary small" href="{{ url_for('compliance_page') }}">View Compliance &rarr;</a>
+      </div>
+      <div class="d4-table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Control ID</th>
+              <th>Security Benchmark Check</th>
+              <th>Target Resource</th>
+              <th>Provider</th>
+              <th>Status</th>
+              <th>Compliance Standards</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in benchmark_rows[:8] %}
+            <tr>
+              <td><code class="rule-code">{{ b.id }}</code></td>
+              <td style="color:#fff;font-weight:500">{{ b.name }}</td>
+              <td class="resource-id" title="{{ b.resource_id }}">{{ b.resource_id }}</td>
+              <td><span class="provider-pill">{{ b.provider }}</span></td>
+              <td>
+                <span class="status {{ 'secure' if b.status=='PASS' else 'atrisk' if b.status=='FAIL' else 'unknown' }}">
+                  {{ b.status }}
+                </span>
+              </td>
+              <td style="color:#8d8d94;font-size:10.5px">{{ b.refs|join(', ') if b.refs else 'CIS & NIST' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="empty">No benchmark evaluation results available. Run a scan to evaluate.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
-</section>
 
-<!-- SECONDARY GRAPHS: Provider Distribution & Severity Breakdown (Transparent Glass) -->
-<div class="grid chart-grid-golden" style="margin-bottom:20px">
-  <!-- Graph 2: Provider Risk Wave -->
-  <section class="glass-panel" style="padding:18px 20px">
-    <div class="card-head">
-      <div>
-        <h2 class="panel-main-title" style="font-size:14px">Provider Risk Telemetry</h2>
-        <p class="panel-caption">Comparative normalized risk index across active accounts</p>
-      </div>
-      <a class="button secondary small" href="{{ url_for('risk_page') }}">View Risk Matrix</a>
-    </div>
-
-    <div class="provider-chart-aesthetic">
-      {% for provider in providers %}
-      <div class="provider-col-aes">
-        <b class="col-val">{{ provider.risk }}</b>
-        <div class="col-track">
-          <div class="col-fill-glow" style="height:{{ [provider.risk, 100]|min }}%;--col-accent:{{ '#ff3366' if provider.risk >= 70 else '#f59e0b' if provider.risk >= 35 else '#10b981' }}"></div>
-        </div>
-        <span class="col-name">{{ provider.name|title }}</span>
-      </div>
-      {% else %}
-      <div class="empty">Run a scan to generate provider metrics.</div>
-      {% endfor %}
-    </div>
-  </section>
-
-  <!-- Graph 3: Security Findings Breakdown (Glowing Transparent Bars) -->
-  <section class="glass-panel" style="padding:18px 20px">
-    <div class="card-head">
-      <div>
-        <h2 class="panel-main-title" style="font-size:14px">Security Findings Breakdown</h2>
-        <p class="panel-caption">Vulnerabilities classified by severity and remediation urgency</p>
-      </div>
-      <a class="button secondary small" href="{{ url_for('findings_page') }}">All Findings</a>
-    </div>
-
-    <div class="findings-breakdown-list">
-      <div class="finding-bar-row">
-        <div class="fb-meta">
-          <span style="color:#ff3366;font-weight:700">● Critical Threat</span>
-          <b>{{ summary.findings_by_severity.get('CRITICAL', 0) }}</b>
-        </div>
-        <div class="fb-track">
-          <div class="fb-fill" style="width:{{ (summary.findings_by_severity.get('CRITICAL',0) / ([summary.finding_count, 1]|max) * 100)|int }}%;background:#ff3366;box-shadow:0 0 10px #ff3366"></div>
-        </div>
-      </div>
-
-      <div class="finding-bar-row">
-        <div class="fb-meta">
-          <span style="color:#f59e0b;font-weight:700">● High Exposure</span>
-          <b>{{ summary.findings_by_severity.get('HIGH', 0) }}</b>
-        </div>
-        <div class="fb-track">
-          <div class="fb-fill" style="width:{{ (summary.findings_by_severity.get('HIGH',0) / ([summary.finding_count, 1]|max) * 100)|int }}%;background:#f59e0b;box-shadow:0 0 10px #f59e0b"></div>
-        </div>
-      </div>
-
-      <div class="finding-bar-row">
-        <div class="fb-meta">
-          <span style="color:#38bdf8;font-weight:700">● Medium Configuration</span>
-          <b>{{ summary.findings_by_severity.get('MEDIUM', 0) }}</b>
-        </div>
-        <div class="fb-track">
-          <div class="fb-fill" style="width:{{ (summary.findings_by_severity.get('MEDIUM',0) / ([summary.finding_count, 1]|max) * 100)|int }}%;background:#38bdf8;box-shadow:0 0 10px #38bdf8"></div>
-        </div>
-      </div>
-
-      <div class="finding-bar-row">
-        <div class="fb-meta">
-          <span style="color:#10b981;font-weight:700">● Low / Informational</span>
-          <b>{{ summary.findings_by_severity.get('LOW', 0) }}</b>
-        </div>
-        <div class="fb-track">
-          <div class="fb-fill" style="width:{{ (summary.findings_by_severity.get('LOW',0) / ([summary.finding_count, 1]|max) * 100)|int }}%;background:#10b981;box-shadow:0 0 10px #10b981"></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Graph 4: Benchmark Posture Donut -->
-  <section class="glass-panel" style="padding:18px 20px">
-    <div class="card-head">
-      <div>
-        <h2 class="panel-main-title" style="font-size:14px">Posture Benchmark Ratio</h2>
-        <p class="panel-caption">CIS &amp; NIST compliance check ratio</p>
-      </div>
-      <a class="button secondary small" href="{{ url_for('compliance_page') }}">Compliance</a>
-    </div>
-
-    <div class="donut-layout" style="min-height:120px">
-      <div class="donut" style="background:conic-gradient(#10b981 0 {{ secure_percent }}%,#ff3366 {{ secure_percent }}% {{ risk_percent_end }}%,rgba(255,255,255,0.12) {{ risk_percent_end }}% 100%)">
-        <div class="donut-center">
-          <b style="color:#fff">{{ summary.resource_count }}</b>
-          <small style="color:#8ca3ba">Assets</small>
-        </div>
-      </div>
-      <div class="legend">
-        <div class="legend-row"><span><i class="legend-dot" style="background:#10b981"></i>Pass</span><b>{{ secure_count }}</b></div>
-        <div class="legend-row"><span><i class="legend-dot" style="background:#ff3366"></i>At Risk</span><b>{{ at_risk_count }}</b></div>
-        <div class="legend-row"><span><i class="legend-dot" style="background:rgba(255,255,255,0.2)"></i>Pending</span><b>{{ unknown_count }}</b></div>
-      </div>
-    </div>
-  </section>
+  <div class="d4-glass d4-footer">
+    <span>Explore all specialized security modules from the central launchpad.</span>
+    <a class="button primary" href="{{ url_for('portal_page') }}">&#x2B21; Return to Command Portal</a>
+  </div>
 </div>
 
-<!-- INVENTORY & THREAT TABLES (Transparent Glass Panels) -->
-<div class="grid" style="gap:20px;margin-bottom:20px">
-  <!-- Table 1: Cloud Resource Inventory Table -->
-  <section class="glass-panel table-card">
-    <div class="card-head" style="padding:16px 20px 12px;border-bottom:1px solid var(--border-subtle)">
-      <div>
-        <h2 class="panel-main-title" style="font-size:14px">Monitored Cloud Resource Inventory Table</h2>
-        <p class="panel-caption">Real-time posture across active multi-cloud inventory</p>
-      </div>
-      <a class="button secondary small" href="{{ url_for('resources_page') }}">View Full Inventory →</a>
-    </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Resource Identifier</th>
-            <th>Cloud Provider</th>
-            <th>Resource Type</th>
-            <th>Risk Score</th>
-            <th>Active Findings</th>
-            <th>Posture Status</th>
-            <th>Remediation Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for resource in resources[:10] %}
-          <tr>
-            <td class="resource-id" title="{{ resource.resource_id }}">
-              <b style="color:#fff">{{ resource.resource_id }}</b>
-              {% if resource.is_demo %}<span class="badge pending" style="margin-left:4px">DEMO</span>{% endif %}
-            </td>
-            <td><span class="provider-pill">{{ resource.provider }}</span></td>
-            <td>{{ resource.resource_type }}</td>
-            <td>
-              <span class="risk-pill risk-{{ resource.ml_assessment.risk_band|lower if resource.ml_assessment else 'low' }}">
-                {{ resource.risk_score if resource.risk_score is not none else '—' }} / 100
-              </span>
-            </td>
-            <td>
-              <span class="severity {{ 'critical' if resource.findings|length >= 2 else 'medium' if resource.findings|length == 1 else 'low' }}">
-                {{ resource.findings|length }} Finding(s)
-              </span>
-            </td>
-            <td>
-              <span class="status {{ 'atrisk' if resource.posture == 'AT RISK' else 'secure' if resource.posture == 'SECURE' else 'unknown' }}">
-                {{ resource.posture }}
-              </span>
-            </td>
-            <td>
-              <a class="button secondary small" href="{{ url_for('resource_detail', provider=resource.provider, resource_id=resource.resource_id) }}">
-                Inspect &amp; Fix →
-              </a>
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="empty">No resources recorded. Click "Launch Cloud Scan" to populate.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  <!-- Table 2: Active Security Findings Table -->
-  <section class="glass-panel table-card">
-    <div class="card-head" style="padding:16px 20px 12px;border-bottom:1px solid var(--border-subtle)">
-      <div>
-        <h2 class="panel-main-title" style="font-size:14px">Active Security Threat Findings Table</h2>
-        <p class="panel-caption">Prioritized by ML vulnerability engine and company baseline compliance</p>
-      </div>
-      <a class="button secondary small" href="{{ url_for('findings_page') }}">View All Findings →</a>
-    </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Severity</th>
-            <th>Rule ID</th>
-            <th>Finding Title</th>
-            <th>Target Resource</th>
-            <th>Provider</th>
-            <th>Recommended Action</th>
-            <th>Remediation</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for finding in findings[:8] %}
-          <tr>
-            <td><span class="severity {{ finding.severity|lower }}">{{ finding.severity }}</span></td>
-            <td><code class="rule-code">{{ finding.rule }}</code></td>
-            <td style="color:#fff;font-weight:700">{{ finding.title }}</td>
-            <td class="resource-id" title="{{ finding.resource_id }}">{{ finding.resource_id }}</td>
-            <td><span class="provider-pill">{{ finding.provider }}</span></td>
-            <td style="max-width:260px;white-space:normal">
-              {% if finding.recommendation %}
-                <span class="muted small-text">{{ finding.recommendation.title }}</span>
-              {% else %}
-                <span class="muted small-text">Review cloud configuration</span>
-              {% endif %}
-            </td>
-            <td>
-              {% if finding.can_fix %}
-                <a class="button primary small" href="{{ finding.resource_url }}">Review &amp; Fix</a>
-              {% else %}
-                <a class="button secondary small" href="{{ finding.resource_url }}">Inspect</a>
-              {% endif %}
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="empty">No active security findings detected. Infrastructure passes active baseline.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
+  /* Sparkle particle canvas */
+  const cv = document.getElementById('d4-sparks');
+  if (cv) {
+    const ctx = cv.getContext('2d');
+    let W, H, dots = [], mouse = { x: -999, y: -999 };
+    const resize = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.round(W * H / 11000);
+      dots = Array.from({ length: n }, () => ({
+        x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.05 + 0.25,
+        vx: (Math.random() - 0.5) * 0.12, vy: (Math.random() - 0.5) * 0.12,
+        p: Math.random() * Math.PI * 2, s: 0.008 + Math.random() * 0.02, warm: Math.random() < 0.14
+      }));
+    };
+    resize();
+    addEventListener('resize', resize);
+    addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+    const tick = () => {
+      ctx.clearRect(0, 0, W, H);
+      for (const d of dots) {
+        d.p += d.s; d.x += d.vx; d.y += d.vy;
+        if (d.x < 0) d.x = W; if (d.x > W) d.x = 0;
+        if (d.y < 0) d.y = H; if (d.y > H) d.y = 0;
+        const dx = d.x - mouse.x, dy = d.y - mouse.y, dist = Math.hypot(dx, dy);
+        let boost = 0;
+        if (dist > 0 && dist < 140) { boost = 1 - dist / 140; d.x += dx / dist * 0.55 * boost; d.y += dy / dist * 0.55 * boost; }
+        const tw = (Math.sin(d.p) + 1) / 2;
+        const a = 0.07 + tw * 0.5 + boost * 0.35;
+        ctx.fillStyle = d.warm ? `rgba(240,185,138,${a})` : `rgba(235,236,240,${a})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.r + tw * 0.35, 0, Math.PI * 2); ctx.fill();
+      }
+      if (!reduce) requestAnimationFrame(tick);
+    };
+    tick();
+  }
 
-  <!-- Table 3: CIS & NIST Benchmark Controls Table -->
-  <section class="glass-panel table-card">
-    <div class="card-head" style="padding:16px 20px 12px;border-bottom:1px solid var(--border-subtle)">
-      <div>
-        <h2 class="panel-main-title" style="font-size:14px">Compliance Benchmark Controls Table</h2>
-        <p class="panel-caption">Evaluated against CIS Amazon Web Services Foundations Benchmark and NIST SP 800-53</p>
-      </div>
-      <a class="button secondary small" href="{{ url_for('compliance_page') }}">View Compliance →</a>
-    </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Control ID</th>
-            <th>Security Benchmark Check</th>
-            <th>Target Resource</th>
-            <th>Provider</th>
-            <th>Status</th>
-            <th>Compliance Standards</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for b in benchmark_rows[:8] %}
-          <tr>
-            <td><code class="rule-code">{{ b.id }}</code></td>
-            <td style="color:#fff;font-weight:600">{{ b.name }}</td>
-            <td class="resource-id" title="{{ b.resource_id }}">{{ b.resource_id }}</td>
-            <td><span class="provider-pill">{{ b.provider }}</span></td>
-            <td>
-              <span class="status {{ 'secure' if b.status=='PASS' else 'atrisk' if b.status=='FAIL' else 'unknown' }}">
-                {{ b.status }}
-              </span>
-            </td>
-            <td style="color:#8ca3ba;font-size:10px">{{ b.refs|join(', ') if b.refs else 'CIS & NIST' }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="6" class="empty">No benchmark evaluation results available. Run a scan to evaluate.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
+  /* Glass card radial spotlight */
+  document.querySelectorAll('.d4-glass').forEach(el => el.addEventListener('pointermove', e => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--x', (e.clientX - r.left) + 'px');
+    el.style.setProperty('--y', (e.clientY - r.top) + 'px');
+  }));
 
-<!-- Return to Command Portal Prompt -->
-<div class="portal-return-footer">
-  <span>Explore all 10 specialized security modules from the central launchpad:</span>
-  <a class="button primary" href="{{ url_for('portal_page') }}">⬡ Return to Command Portal</a>
-</div>
+  /* Interactive Graph Background Spotlight */
+  const chartWrap = document.getElementById('d4-chart-wrap');
+  chartWrap?.addEventListener('pointermove', e => {
+    const r = chartWrap.getBoundingClientRect();
+    chartWrap.style.setProperty('--gx', (e.clientX - r.left) + 'px');
+    chartWrap.style.setProperty('--gy', (e.clientY - r.top) + 'px');
+  });
+
+  /* Live Data-Driven Risk Timeline SVG */
+  const avgRisk = Number({{ summary.average_risk|round|int }}) || 0;
+  const highRiskCount = Number({{ summary.high_risk_count|default(0) }}) || 0;
+  const findingCount = Number({{ summary.finding_count|default(0) }}) || 0;
+  const verifiedFixes = Number({{ remediation_counts.get('VERIFIED', 0) }}) || 0;
+  const providerData = [
+    {% for p in providers %}
+      { label: {{ (p.name|upper)|tojson }}, v: Number({{ p.risk|round|int }}) || 0 },
+    {% endfor %}
+  ];
+  const assetData = [
+    {% for r in resources[:7] %}
+      { label: {{ (r.resource_id.split('/')[-1].split(':')[-1][:18])|tojson }}, v: Number({{ (r.risk_score or 0)|round|int }}) || 0 },
+    {% endfor %}
+  ];
+
+  const top = 20, bottom = 200, yFor = v => bottom - Math.max(0, Math.min(100, v)) / 100 * (bottom - top);
+  const initialPeak = Math.min(96, Math.max(avgRisk + verifiedFixes * 8 + 18, avgRisk + 12, 45));
+  const datasets = {
+    timeline: [
+      { x: 64, v: initialPeak, label: 'Initial Scan' },
+      { x: 196, v: Math.max(avgRisk, Math.round(initialPeak * 0.88)), label: 'Discovery (' + {{ summary.resource_count }} + ')' },
+      { x: 328, v: Math.max(avgRisk, Math.round(initialPeak * 0.78)), label: 'Policy Set' },
+      { x: 460, v: Math.max(avgRisk, Math.min(100, avgRisk + Math.min(28, findingCount * 3))), label: 'Findings (' + findingCount + ')' },
+      { x: 592, v: Math.max(avgRisk, Math.min(100, avgRisk + verifiedFixes * 4)), label: 'Fixes (' + verifiedFixes + ')' },
+      { x: 724, v: Math.max(avgRisk, Math.round((avgRisk + highRiskCount * 5) / 1.1)), label: 'High Risk (' + highRiskCount + ')' },
+      { x: 856, v: avgRisk, label: 'Current' }
+    ],
+    providers: (providerData.length >= 2 ? providerData : [{ label: 'AWS', v: avgRisk }, { label: 'AZURE', v: avgRisk }]).map((d, i, arr) => ({
+      x: 76 + (arr.length === 1 ? 390 : i * (768 / (arr.length - 1))),
+      v: d.v,
+      label: d.label
+    })),
+    assets: (assetData.length >= 2 ? assetData : [{ label: 'Asset 1', v: avgRisk }, { label: 'Asset 2', v: avgRisk }]).map((d, i, arr) => ({
+      x: 76 + (arr.length === 1 ? 390 : i * (768 / (arr.length - 1))),
+      v: d.v,
+      label: d.label
+    }))
+  };
+  const xTitles = {
+    timeline: 'SECURITY POSTURE STAGES',
+    providers: 'CLOUD & NETWORK PROVIDERS',
+    assets: 'MONITORED CLOUD RESOURCES'
+  };
+
+  const smooth = p => {
+    if (!p.length) return '';
+    if (p.length === 1) return `M ${p[0][0]},${p[0][1]}`;
+    let d = `M ${p[0][0]},${p[0][1]}`;
+    for (let i = 0; i < p.length - 1; i++) {
+      const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C ${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
+    }
+    return d;
+  };
+
+  const $ = id => document.getElementById(id);
+  const ns = 'http://www.w3.org/2000/svg';
+  const grid = $('d4-chart-grid');
+  if (grid) {
+    for (let i = 0; i <= 10; i++) {
+      const l = document.createElementNS(ns, 'line');
+      const x = 56 + i * 84.4;
+      l.setAttribute('x1', x); l.setAttribute('x2', x);
+      l.setAttribute('y1', top); l.setAttribute('y2', bottom);
+      l.setAttribute('stroke', 'rgba(255,255,255,.045)'); l.setAttribute('stroke-width', '.8');
+      grid.appendChild(l);
+    }
+  }
+
+  /* Y-Axis ticks (0, 25, 50, 75, 100) */
+  const yl = $('d4-ylabels');
+  if (yl) {
+    [0, 25, 50, 75, 100].forEach(val => {
+      const y = yFor(val);
+      const tick = document.createElementNS(ns, 'line');
+      tick.setAttribute('x1', 51); tick.setAttribute('x2', 56);
+      tick.setAttribute('y1', y); tick.setAttribute('y2', y);
+      tick.setAttribute('stroke', 'rgba(255,255,255,.35)'); tick.setAttribute('stroke-width', '1');
+      yl.appendChild(tick);
+
+      const hgrid = document.createElementNS(ns, 'line');
+      hgrid.setAttribute('x1', 56); hgrid.setAttribute('x2', 900);
+      hgrid.setAttribute('y1', y); hgrid.setAttribute('y2', y);
+      hgrid.setAttribute('stroke', 'rgba(255,255,255,.04)'); hgrid.setAttribute('stroke-width', '.7');
+      yl.appendChild(hgrid);
+
+      const t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', 47); t.setAttribute('y', y + 3);
+      t.setAttribute('fill', '#b6bac6'); t.setAttribute('font-size', '9.5');
+      t.setAttribute('font-family', 'Inter,sans-serif'); t.setAttribute('text-anchor', 'end');
+      t.textContent = val;
+      yl.appendChild(t);
+    });
+  }
+
+  [['crit', 70], ['med', 35], ['base', 0]].forEach(([k, v]) => {
+    const y = yFor(v);
+    $('d4-' + k + '-line')?.setAttribute('y1', y);
+    $('d4-' + k + '-line')?.setAttribute('y2', y);
+    $('d4-' + k + '-text')?.setAttribute('y', y - 6);
+  });
+
+  let activeStages = datasets.timeline;
+  function renderGraph(mode) {
+    activeStages = datasets[mode] || datasets.timeline;
+    const pts = activeStages.map(s => [s.x, yFor(s.v)]);
+    const lineD = smooth(pts);
+    const firstX = activeStages[0].x;
+    const lastX = activeStages[activeStages.length - 1].x;
+    $('d4-line')?.setAttribute('d', lineD);
+    $('d4-line-sheen')?.setAttribute('d', lineD);
+    $('d4-area')?.setAttribute('d', `${lineD} L ${lastX},${bottom} L ${firstX},${bottom} Z`);
+
+    const nodes = $('d4-nodes'), xl = $('d4-xlabels'), xTitle = $('d4-x-title');
+    if (nodes) nodes.innerHTML = '';
+    if (xl) xl.innerHTML = '';
+    if (xTitle) xTitle.textContent = xTitles[mode] || xTitles.timeline;
+
+    activeStages.forEach((s, i) => {
+      const val = Math.max(0, Math.min(100, s.v)), y = yFor(val), last = i === activeStages.length - 1;
+      if (nodes) {
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('transform', `translate(${s.x},${y})`);
+        g.innerHTML = `<circle r="${last ? 6.5 : 4.5}" fill="#0c0c0e" stroke="${last ? '#e8a574' : '#e2e8f0'}" stroke-width="1.2"/><circle r="${last ? 2.6 : 2}" fill="${last ? '#f0b98a' : '#ffffff'}"/>` +
+          (last && !reduce ? `<circle r="6" fill="none" stroke="#e8a574" stroke-width=".8"><animate attributeName="r" values="6;15;6" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0;.8" dur="3s" repeatCount="indefinite"/></circle>` : '');
+        nodes.appendChild(g);
+      }
+      if (xl) {
+        const tick = document.createElementNS(ns, 'line');
+        tick.setAttribute('x1', s.x); tick.setAttribute('x2', s.x);
+        tick.setAttribute('y1', 200); tick.setAttribute('y2', 205);
+        tick.setAttribute('stroke', 'rgba(255,255,255,.35)'); tick.setAttribute('stroke-width', '1');
+        xl.appendChild(tick);
+
+        const t = document.createElementNS(ns, 'text');
+        t.setAttribute('x', s.x); t.setAttribute('y', 220);
+        t.setAttribute('font-size', '9.5'); t.setAttribute('letter-spacing', '0.4');
+        t.setAttribute('font-family', 'Inter,sans-serif');
+        t.setAttribute('text-anchor', i === 0 ? 'start' : last ? 'end' : 'middle');
+        t.setAttribute('fill', last ? '#f0b98a' : '#b6bac6');
+        t.textContent = `${s.label} (${val})`;
+        xl.appendChild(t);
+      }
+    });
+  }
+
+  renderGraph('timeline');
+
+  document.querySelectorAll('[data-graph-mode]').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-graph-mode]').forEach(b => b.setAttribute('aria-pressed', b === btn));
+    renderGraph(btn.dataset.graphMode);
+  }));
+
+  const svg = $('d4-risk-svg'), tip = $('d4-tip'), cross = $('d4-cross');
+  $('d4-hit')?.addEventListener('pointermove', e => {
+    if (!svg || !tip || !cross || !activeStages.length) return;
+    const r = svg.getBoundingClientRect();
+    const vx = (e.clientX - r.left) / r.width * 920;
+    let best = activeStages[0];
+    for (const s of activeStages) if (Math.abs(s.x - vx) < Math.abs(best.x - vx)) best = s;
+    const val = Math.max(0, Math.min(100, best.v));
+    cross.setAttribute('x1', best.x); cross.setAttribute('x2', best.x); cross.setAttribute('opacity', 1);
+    const band = val >= 70 ? 'Critical' : val >= 35 ? 'Medium exposure' : 'Hardened';
+    tip.innerHTML = `<b>${val} / 100</b>${best.label} &middot; <span class="muted">${band}</span>`;
+    tip.style.left = (best.x / 920 * r.width) + 'px';
+    tip.style.top = (yFor(val) / 240 * r.height) + 'px';
+    tip.style.opacity = 1;
+  });
+  $('d4-hit')?.addEventListener('pointerleave', () => {
+    if (tip) tip.style.opacity = 0;
+    if (cross) cross.setAttribute('opacity', 0);
+  });
+
+  document.querySelectorAll('.d4-legend-pill').forEach(b => b.addEventListener('click', () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', on);
+    const layer = svg?.querySelector(`[data-layer="${b.dataset.series}"]`);
+    if (layer) { layer.style.transition = 'opacity .3s'; layer.style.opacity = on ? 1 : 0; }
+  }));
+
+  /* Count-up KPIs */
+  document.querySelectorAll('.d4-kpi-num[data-count], .d4-kpi-num [data-count]').forEach(el => {
+    const end = +el.dataset.count;
+    if (Number.isNaN(end) || reduce) return;
+    const t0 = performance.now();
+    const step = t => {
+      const k = Math.min((t - t0) / 1000, 1);
+      el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+})();
+</script>
 {% endblock %}

@@ -356,7 +356,7 @@
       notify(error.message, true);
     } finally {
       submit.disabled = false;
-      submit.textContent = "Scan & Add Resource";
+      submit.textContent = "Scan & Add Existing Resource";
     }
   });
 
@@ -664,6 +664,50 @@
 
     requestAnimationFrame(renderWater);
   }
+
+  const prowlerForm = document.getElementById("prowler-scan-form");
+  prowlerForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = prowlerForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.textContent = "Starting assessment…";
+    try {
+      const {job_id} = await postJson("/api/prowler/scan", {provider:prowlerForm.elements.provider.value});
+      button.textContent = "Scanning provider…";
+      const started = Date.now();
+      const poll = async () => {
+        const response = await fetch(`/api/scan/${encodeURIComponent(job_id)}`, {headers:{"Accept":"application/json"}});
+        const state = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(state.error || "Could not read assessment status.");
+        if (state.status === "completed" && state.result?.scan_id) {
+          window.location.assign(`/prowler?scan_id=${encodeURIComponent(state.result.scan_id)}`);
+          return;
+        }
+        if (["failed", "completed_with_errors"].includes(state.status)) throw new Error(state.result?.error || state.message || "Prowler assessment failed.");
+        if (Date.now() - started > 30 * 60 * 1000) throw new Error("This assessment is taking longer than 30 minutes. Check the server logs and provider access.");
+        setTimeout(() => poll().catch(error => { notify(error.message, true); button.disabled = false; button.textContent = "Run assessment"; }), 2500);
+      };
+      await poll();
+    } catch (error) {
+      notify(error.message, true);
+      button.disabled = false;
+      button.textContent = "Run assessment";
+    }
+  });
+
+  const prowlerSearch = document.getElementById("prowler-search");
+  const prowlerStatus = document.getElementById("prowler-status");
+  const prowlerSeverity = document.getElementById("prowler-severity");
+  const filterProwlerFindings = () => {
+    const query = (prowlerSearch?.value || "").trim().toLowerCase();
+    const status = (prowlerStatus?.value || "").toUpperCase();
+    const severity = (prowlerSeverity?.value || "").toLowerCase();
+    document.querySelectorAll("#prowler-findings-table tbody tr[data-status]").forEach(row => {
+      row.hidden = (query && !row.dataset.search.includes(query)) || (status && row.dataset.status !== status) || (severity && row.dataset.severity.toLowerCase() !== severity);
+    });
+  };
+  [prowlerSearch, prowlerStatus, prowlerSeverity].forEach(input => input?.addEventListener("input", filterProwlerFindings));
+  [prowlerStatus, prowlerSeverity].forEach(input => input?.addEventListener("change", filterProwlerFindings));
 
   initWaterRippleCanvas();
 })();

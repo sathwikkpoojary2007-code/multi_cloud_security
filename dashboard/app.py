@@ -37,6 +37,7 @@ from backend.security_pipeline import (
 )
 from compliance.benchmarks.benchmark_engine import attach_benchmarks
 from connectors.collect import OUTPUTS, collect
+from connectors.prowler_cli import SUPPORTED_PROVIDERS as PROWLER_PROVIDERS, prowler_binary, scan as run_prowler_scan
 from connectors.provider_credentials import get as get_provider_credentials, save as save_provider_credentials, statuses as provider_connection_statuses
 from dashboard.auth import (
     authenticate, audit, create_scan_job, create_user, get_scan_job, get_user,
@@ -66,6 +67,7 @@ from backend.supabase_client import (
 NAVIGATION = [
     ("portal", "Main Portal", "⬡", "portal_page"),
     ("dashboard", "Dashboard", "⌂", "dashboard_page"),
+    ("prowler", "Prowler Checks", "◉", "prowler_page"),
     ("resources", "Cloud Resources", "☁", "resources_page"),
     ("findings", "Security Findings", "⚑", "findings_page"),
     ("risk", "Risk Analysis", "▥", "risk_page"),
@@ -78,6 +80,8 @@ NAVIGATION = [
 ]
 PROVIDERS = ("aws", "azure", "cisco", "cloudflare")
 SCAN_LOCK = threading.Lock()
+PROWLER_SCAN_LOCK = threading.Lock()
+PROWLER_RESULTS_DIR = DEFAULT_DATA_DIR / "prowler_scans"
 
 
 def _read_report():
@@ -410,6 +414,37 @@ def _scan_worker(app, job_id, username, providers):
             SCAN_LOCK.release()
 
 
+def _prowler_scan_worker(app, job_id, username, provider):
+    with app.app_context():
+        try:
+            update_scan_job(job_id, "running", f"Prowler is scanning {provider}")
+            result = run_prowler_scan(provider)
+            result["completed_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            PROWLER_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+            result_path = PROWLER_RESULTS_DIR / f"{result['scan_id']}.json"
+            result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+            summary = result["counts"]
+            update_scan_job(
+                job_id,
+                "completed",
+                f"Prowler finished: {summary.get('FAIL', 0)} failed checks, {summary.get('PASS', 0)} passed checks",
+                json.dumps({"scan_id": result["scan_id"], "provider": provider, "counts": summary}),
+            )
+            audit(
+                username,
+                "prowler.scan_completed",
+                provider,
+                "success",
+                f"rows={result['total']}; failed={summary.get('FAIL', 0)}",
+            )
+        except Exception as error:
+            message = str(error)[:1200]
+            update_scan_job(job_id, "failed", "Prowler scan failed", json.dumps({"error": message}))
+            audit(username, "prowler.scan_failed", provider, "failed", type(error).__name__)
+        finally:
+            PROWLER_SCAN_LOCK.release()
+
+
 def create_app():
     app = Flask(__name__, template_folder="templates", static_folder="static")
     host = os.environ.get("MCS_HOST", "127.0.0.1")
@@ -481,9 +516,11 @@ def create_app():
 
     @app.get("/")
     def home():
-        if not g.current_user:
-            return redirect(url_for("login"))
-        return redirect(url_for("portal_page"))
+        return render_template(
+            "landing.html",
+            signed_in=bool(g.current_user),
+            login_url=url_for("portal_page") if g.current_user else url_for("login"),
+        )
 
     @app.get("/portal")
     @login_required
@@ -522,6 +559,40 @@ def create_app():
     @login_required
     def dashboard_page():
         return _render("dashboard", "Dashboard")
+
+    @app.get("/prowler")
+    @login_required
+    def prowler_page():
+        requested_id = (request.args.get("scan_id") or "").strip().lower()
+        scan_result = None
+        if requested_id:
+            if len(requested_id) != 32 or any(char not in "0123456789abcdef" for char in requested_id):
+                abort(404)
+            result_path = PROWLER_RESULTS_DIR / f"{requested_id}.json"
+            if result_path.is_file():
+                try:
+                    scan_result = json.loads(result_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    scan_result = None
+        else:
+            saved_results = sorted(
+                PROWLER_RESULTS_DIR.glob("*.json"),
+                key=lambda path: path.stat().st_mtime,
+                reverse=True,
+            ) if PROWLER_RESULTS_DIR.exists() else []
+            if saved_results:
+                try:
+                    scan_result = json.loads(saved_results[0].read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    scan_result = None
+        return _render(
+            "prowler",
+            "Prowler Checks",
+            prowler_available=bool(prowler_binary()),
+            prowler_providers=PROWLER_PROVIDERS,
+            prowler_result=scan_result,
+            prowler_scan_running=PROWLER_SCAN_LOCK.locked(),
+        )
 
     @app.get("/resources")
     @login_required
@@ -980,6 +1051,33 @@ def create_app():
         audit(g.current_user["username"], "scan.requested", ",".join(providers), "success")
         return jsonify(job_id=job_id, status="queued"), 202
 
+    @app.post("/api/prowler/scan")
+    @roles_required("admin", "operator")
+    def api_start_prowler_scan():
+        payload = request.get_json(silent=True) or {}
+        provider = (payload.get("provider") or "").strip().lower()
+        if provider not in PROWLER_PROVIDERS:
+            return jsonify(error="Select a supported Prowler provider."), 400
+        if not prowler_binary():
+            return jsonify(error="Prowler CLI is not installed. Follow the Prowler setup instructions on this page."), 503
+        if not PROWLER_SCAN_LOCK.acquire(blocking=False):
+            return jsonify(error="A Prowler scan is already running."), 409
+        job_id = uuid.uuid4().hex
+        job_provider = f"prowler:{provider}"
+        try:
+            create_scan_job(job_id, g.current_user["username"], [job_provider])
+            thread = threading.Thread(
+                target=_prowler_scan_worker,
+                args=(app, job_id, g.current_user["username"], provider),
+                daemon=True,
+            )
+            thread.start()
+        except Exception:
+            PROWLER_SCAN_LOCK.release()
+            raise
+        audit(g.current_user["username"], "prowler.scan_requested", provider, "success")
+        return jsonify(job_id=job_id, status="queued"), 202
+
     @app.get("/api/scan/<job_id>")
     @roles_required("admin", "operator", "viewer")
     def api_scan_status(job_id):
@@ -1022,6 +1120,25 @@ def create_app():
             audit(g.current_user["username"], "resource.scan_single_failed", f"{provider}:{resource_id}", "failed", str(error)[:300])
             return jsonify(error=f"Failed to scan {provider.upper()} resource: {str(error)}"), 400
 
+        if provider == "aws":
+            unreadable = []
+            if not raw_record.get("public_access_evaluated"):
+                unreadable.append("s3:GetBucketPublicAccessBlock")
+            if not raw_record.get("encryption_evaluated"):
+                unreadable.append("s3:GetEncryptionConfiguration")
+            if len(unreadable) == 2:
+                detail = "; ".join(raw_record.get("collection_errors", []))
+                message = (
+                    f"Could not read security settings for S3 bucket '{resource_id}'. "
+                    f"Grant the AWS identity {', '.join(unreadable)} on this bucket, "
+                    "and s3:GetBucketLocation if region lookup fails. Confirm the bucket "
+                    "exists in the AWS account selected under Service Connections."
+                )
+                if detail:
+                    message += f" AWS response: {detail[:500]}"
+                audit(g.current_user["username"], "resource.scan_single_failed", f"{provider}:{resource_id}", "unreadable", message[:300])
+                return jsonify(error=message), 403
+
         filename, normalizer, checker = PROVIDERS[provider]
         normalized = normalizer(raw_record)
         processed = process_resource(normalized, checker)
@@ -1052,9 +1169,19 @@ def create_app():
         _run_analysis_preserving_provider_status(refreshed_provider=provider)
         audit(g.current_user["username"], "resource.scan_single_completed", f"{provider}:{resource_id}", "success")
 
+        message = f"Successfully scanned AWS resource '{resource_id}'." if provider == "aws" else f"Successfully scanned {provider.upper()} resource '{resource_id}'."
+        if provider == "aws":
+            unreadable = []
+            if not raw_record.get("public_access_evaluated"):
+                unreadable.append("public access block (s3:GetBucketPublicAccessBlock)")
+            if not raw_record.get("encryption_evaluated"):
+                unreadable.append("default encryption (s3:GetEncryptionConfiguration)")
+            if unreadable:
+                message += " Added with incomplete checks: " + ", ".join(unreadable) + ". Grant these permissions to the AWS identity and rescan."
+
         return jsonify(
             status="success",
-            message=f"Successfully scanned {provider.upper()} resource '{resource_id}'.",
+            message=message,
             redirect_url=url_for("resource_detail", provider=provider, resource_id=processed["resource_id"]),
             resource=processed,
         ), 200
